@@ -42,6 +42,16 @@ function withoutFilter(values, name, value) {
   return left.length ? { ...rest, [name]: left } : rest;
 }
 
+// The page writes a sort with every state, so a sort alone means that every filter was cleared.
+function holdsFilters(params) {
+  return params.has("sort") || FILTER_NAMES.some((name) => params.getAll(name).some(Boolean));
+}
+
+// A link wins over the saved filters. Null means neither has any, and the defaults apply.
+function chooseSource(link, saved) {
+  return [link, saved].find(holdsFilters) ?? null;
+}
+
 const Filters = {
   FILTERS_KEY,
   MULTI_FILTERS,
@@ -51,6 +61,7 @@ const Filters = {
   filterEntries,
   dumpFilters,
   withoutFilter,
+  chooseSource,
 };
 
 if (typeof module === "object" && module && module.exports) module.exports = Filters;

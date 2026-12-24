@@ -11,7 +11,7 @@ function itemCount(auctionId) {
 }
 
 function inWindow(obs, f) {
-  if (Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from)) return true;
+  if (skipsWindow(f)) return true;
   if (f.end_from && (!obs.endDay || obs.endDay < f.end_from)) return false;
   if (f.end_to && (!obs.endDay || obs.endDay > f.end_to)) return false;
   return true;

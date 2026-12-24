@@ -41,6 +41,17 @@ test("the default window moves with the calendar and a chosen date does not", ()
   assert.deepEqual(parse(dump({ end_from: "2026-09-01" }), LATER), { end_from: "2026-09-01" });
 });
 
+test("a link wins over the saved filters, and a link without filters leaves them in charge", () => {
+  const source = (link, saved) => Filters.chooseSource(new URLSearchParams(link), new URLSearchParams(saved))?.toString();
+  const saved = "municipality=A&end_from=90d&sort=end_date.desc";
+  assert.equal(source("municipality=B", saved), "municipality=B");
+  assert.equal(source("", saved), saved);
+  assert.equal(source("view=stats&page=2", saved), saved);
+  assert.equal(source("municipality=&nope=1", saved), saved);
+  assert.equal(source("sort=end_date.desc", saved), "sort=end_date.desc");
+  assert.equal(source("view=stats", ""), undefined);
+});
+
 test("removing one choice keeps the others, and removing the last removes the filter", () => {
   const values = { municipality: ["A", "B"], price_min: "10" };
   const one = Filters.withoutFilter(values, "municipality", "A");

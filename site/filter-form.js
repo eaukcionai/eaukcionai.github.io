@@ -34,14 +34,14 @@ function optionCounts(name) {
   const counts = new Map(
     query(`SELECT ${name} AS v, count(*) AS n FROM item_rows ${sql} GROUP BY ${name}`, params).map((r) => [r.v, r.n]),
   );
-  const values = query(`SELECT DISTINCT ${name} AS v FROM item_rows WHERE ${name} IS NOT NULL`).map((r) => r.v);
-  return { values, counts };
+  return { values: distinctValues(name), counts };
 }
 
 function createMultiSelect(field) {
   const name = field.dataset.multi;
   const label = field.querySelector(".field-label");
   let selected = [];
+  let stale = false;
 
   const button = document.createElement("button");
   button.type = "button";
@@ -49,6 +49,7 @@ function createMultiSelect(field) {
   const panel = document.createElement("div");
   panel.className = "multi-panel";
   panel.hidden = true;
+  panel.tabIndex = -1;
   const search = document.createElement("input");
   search.type = "search";
   search.placeholder = "Ieškoti sąraše";
@@ -57,7 +58,7 @@ function createMultiSelect(field) {
   list.className = "multi-options";
   const none = document.createElement("p");
   none.className = "note";
-  none.textContent = "Nieko nerasta.";
+  none.setAttribute("role", "status");
   panel.append(search, list, none);
   field.append(button, panel);
 
@@ -82,10 +83,11 @@ function createMultiSelect(field) {
       row.hidden = !row.dataset.text.includes(needle);
       if (!row.hidden) shown += 1;
     }
-    none.hidden = shown > 0;
+    none.textContent = shown ? "" : "Nieko nerasta.";
   }
 
   function fillOptions() {
+    stale = false;
     const { values, counts } = optionCounts(name);
     const rest = values.filter((value) => !selected.includes(value)).sort(byLithuanian);
     list.replaceChildren(...[...selected].sort(byLithuanian).concat(rest).map((value) => {
@@ -128,7 +130,8 @@ function createMultiSelect(field) {
   button.addEventListener("click", () => (panel.hidden ? open() : close()));
   search.addEventListener("input", (event) => {
     event.stopPropagation();
-    showMatches();
+    if (stale) fillOptions();
+    else showMatches();
   });
   list.addEventListener("input", (event) => {
     const { value, checked } = event.target;
@@ -154,7 +157,10 @@ function createMultiSelect(field) {
     choose(values) {
       selected = [...values];
       showButton();
-      if (!panel.hidden) fillOptions();
+      if (panel.hidden) return;
+      // Rebuilding an open list would move the rows under the pointer. The next search or opening does it.
+      stale = true;
+      for (const box of list.querySelectorAll("input")) box.checked = selected.includes(box.value);
     },
   };
 }
@@ -178,16 +184,20 @@ function chip(text, label, onClick) {
   button.addEventListener("click", () => {
     const position = [...chipsEl.children].indexOf(button);
     onClick();
-    applyChange();
-    // The click replaced every chip, so keyboard focus needs a new place.
-    (chipsEl.children[Math.min(position, chipsEl.children.length - 1)] ?? countEl).focus({ preventScroll: true });
+    applyFilters();
+    // The click replaced every chip, so keyboard focus needs a new place. Not "clear all", where a second Enter would clear the rest.
+    const left = chipsEl.querySelectorAll("button:not(.clear)");
+    (left[Math.min(position, left.length - 1)] ?? countEl).focus({ preventScroll: true });
   });
   return button;
 }
 
 function renderChips(f) {
-  const noWindow = Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from);
+  const noWindow = skipsWindow(f);
   const shown = Filters.filterEntries(f).filter(([name]) => !(noWindow && name === "end_from"));
+  const key = JSON.stringify(shown);
+  if (chipsEl.dataset.shown === key) return;
+  chipsEl.dataset.shown = key;
   const chips = shown.map(([name, value]) => {
     const text = CHIP_TEXT[name]?.(value) ?? value;
     return chip(`${text} ✕`, `Pašalinti filtrą: ${text}`, () => writeForm(Filters.withoutFilter(readForm(), name, value)));

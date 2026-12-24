@@ -1,18 +1,5 @@
 "use strict";
 
-function rememberedParams() {
-  try {
-    return new URLSearchParams(localStorage.getItem(Filters.FILTERS_KEY) ?? "");
-  } catch {
-    return new URLSearchParams();
-  }
-}
-
-// The page always writes a sort, also when every filter is cleared.
-function holdsFilters(params) {
-  return params.has("sort") || Filters.filterEntries(Filters.parseFilters(params, DEFAULT_FILTERS.end_from)).length > 0;
-}
-
 function restoreState() {
   const link = new URLSearchParams(location.hash.slice(1));
   const requestedPage = Number(link.get("page"));
@@ -21,7 +8,7 @@ function restoreState() {
   if (["day", "week", "month"].includes(link.get("grain"))) grain = link.get("grain");
   if (["municipality", "settlement"].includes(link.get("place"))) placeLevel = link.get("place");
 
-  const params = [link, rememberedParams()].find(holdsFilters);
+  const params = Filters.chooseSource(link, rememberedParams());
   if (!params) {
     writeForm(DEFAULT_FILTERS);
     return;
@@ -141,18 +128,18 @@ async function main() {
 let debounce;
 form.addEventListener("input", () => {
   clearTimeout(debounce);
-  debounce = setTimeout(applyChange, 150);
+  debounce = setTimeout(applyFilters, 150);
 });
 pageSizeSelect.addEventListener("change", () => {
   pageSize = Number(pageSizeSelect.value);
-  applyChange();
+  applyOrder();
 });
 document.getElementById("reset").addEventListener("click", () => {
   writeForm(DEFAULT_FILTERS);
-  sort = { key: "end_date", dir: "desc" };
+  sort = DEFAULT_SORT;
   grain = "week";
   placeLevel = "municipality";
-  applyChange();
+  applyFilters();
 });
 document.getElementById("view-list").addEventListener("click", () => {
   view = "list";
@@ -174,6 +161,8 @@ document.getElementById("watch-only").addEventListener("click", () => {
   page = 1;
   render();
 });
+// A link pasted into an open tab changes only the hash. The page's own updates do not fire this event.
+window.addEventListener("hashchange", () => location.reload());
 window.addEventListener("storage", (event) => {
   if (event.key !== Watch.WATCH_KEY && event.key !== Watch.WATCH_ONLY_KEY) return;
   loadWatch();

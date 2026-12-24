@@ -82,7 +82,7 @@ function renderHead() {
       sort = sort.key === column.key
         ? { key: column.key, dir: sort.dir === "asc" ? "desc" : "asc" }
         : { key: column.key, dir: formatOf(column).firstDir };
-      applyChange();
+      applyOrder();
     });
     th.append(button);
     tr.append(th);
@@ -100,7 +100,7 @@ function fillSortSelect() {
     event.stopPropagation();
     const [key, dir] = sortSelect.value.split(".");
     sort = { key, dir };
-    applyChange();
+    applyOrder();
   });
 }
 
@@ -121,7 +121,7 @@ function pageButton(text, target, { disabled = false, current = false, label }) 
   return button;
 }
 
-function renderPagers(pageCount) {
+function renderPagers(page, pageCount) {
   for (const nav of pagers) {
     nav.replaceChildren();
     nav.hidden = pageCount < 2;
@@ -159,35 +159,60 @@ function compareRows(a, b, column, dir) {
   return dir === "desc" ? -primary : primary;
 }
 
-function filterParams(f) {
-  const params = new URLSearchParams(Filters.dumpFilters(f, DEFAULT_FILTERS.end_from));
+function withOrder(params) {
   params.set("sort", `${sort.key}.${sort.dir}`);
-  if (pageSize !== DEFAULT_PAGE_SIZE) params.set("page_size", String(pageSize));
+  if (pageSize === DEFAULT_PAGE_SIZE) params.delete("page_size");
+  else params.set("page_size", String(pageSize));
   return params;
 }
 
+function toParams(f) {
+  return new URLSearchParams(Filters.dumpFilters(f, DEFAULT_FILTERS.end_from));
+}
+
 function writeHash(f) {
-  const hash = filterParams(f);
+  let hash = withOrder(toParams(f));
+  // The bare address opens the remembered filters. A bookmark of the default view must stay bare to do that.
+  const isDefault = pageSize === DEFAULT_PAGE_SIZE && sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir
+    && toParams(f).toString() === toParams(DEFAULT_FILTERS).toString();
+  if (isDefault) hash = new URLSearchParams();
   if (page > 1) hash.set("page", String(page));
   if (view === "stats") hash.set("view", "stats");
   if (grain !== "week") hash.set("grain", grain);
   if (placeLevel !== "municipality") hash.set("place", placeLevel);
-  history.replaceState(null, "", `#${hash}`);
+  history.replaceState(null, "", hash.size ? `#${hash}` : location.pathname + location.search);
 }
 
-function remember() {
+function rememberedParams() {
   try {
-    localStorage.setItem(Filters.FILTERS_KEY, filterParams(readForm()).toString());
+    return new URLSearchParams(localStorage.getItem(Filters.FILTERS_KEY) ?? "");
+  } catch {
+    return new URLSearchParams();
+  }
+}
+
+function remember(params) {
+  try {
+    localStorage.setItem(Filters.FILTERS_KEY, withOrder(params).toString());
   } catch {
     // Private browsing or a full store. The page works, it only forgets.
   }
 }
 
-function applyChange() {
+function showFirstPage() {
   page = 1;
-  if (!db) return;
-  render();
-  remember();
+  if (db) render();
+}
+
+function applyFilters() {
+  showFirstPage();
+  if (db) remember(toParams(readForm()));
+}
+
+// Keeps the saved filters, because the ones on screen may come from a link.
+function applyOrder() {
+  showFirstPage();
+  if (db) remember(Filters.chooseSource(rememberedParams(), toParams(DEFAULT_FILTERS)));
 }
 
 function render() {
@@ -210,7 +235,7 @@ function render() {
 
 function listIsComplete(f) {
   if (scope === "full") return true;
-  if (Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from)) return false;
+  if (skipsWindow(f)) return false;
   return coveredFrom != null && Boolean(f.end_from) && f.end_from >= coveredFrom;
 }
 
@@ -235,9 +260,10 @@ function renderList(f) {
   const { sql: where, params } = buildWhere(f);
   const total = query(`SELECT count(*) AS n FROM item_rows ${where}`, params)[0].n;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  if (page > pageCount) page = pageCount;
-  if (page < 1) page = 1;
-  const offset = (page - 1) * pageSize;
+  const shownPage = Math.min(page, pageCount);
+  // The recent file has fewer pages. Keep the page a link asked for until the full archive is here.
+  if (listIsComplete(f) || archiveState === "failed") page = shownPage;
+  const offset = (shownPage - 1) * pageSize;
   const column = COLUMNS.find((c) => c.key === sort.key);
   // sql.js has no Lithuanian collation. Dates and numbers stay in SQL. Text sorts in the page.
   const sqlOrder = formatOf(column).sqlOrder;
@@ -254,9 +280,9 @@ function renderList(f) {
     rows = rows.slice(offset, offset + pageSize);
   }
   const shownTo = offset + rows.length;
-  const label = page > 1 || shownTo < total ? `Rodoma ${offset + 1}–${shownTo} iš ${total}` : items(total);
+  const label = shownPage > 1 || shownTo < total ? `Rodoma ${offset + 1}–${shownTo} iš ${total}` : items(total);
   countEl.textContent = label + listSuffix(f);
-  renderPagers(pageCount);
+  renderPagers(shownPage, pageCount);
   if (!rows.length) {
     const p = document.createElement("p");
     p.className = "empty";

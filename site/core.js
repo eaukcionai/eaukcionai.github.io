@@ -3,6 +3,7 @@ const SQL_JS_DIR = "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.14.2/";
 const LIVE_STATUSES = new Set(AuctionStats.ACTIVE_STATUSES);
 // Read once. In a tab left open past midnight, the date in the form is still the default window.
 const DEFAULT_FILTERS = Filters.defaultFilters();
+const DEFAULT_SORT = { key: "end_date", dir: "desc" };
 const PAGE_SIZES = [50, 100, 200, 500];
 const DEFAULT_PAGE_SIZE = 100;
 
@@ -37,7 +38,7 @@ let loadGeneration = 0;
 let scope = "full";
 let coveredFrom = null;
 let archiveState = "ready";
-let sort = { key: "end_date", dir: "desc" };
+let sort = DEFAULT_SORT;
 let page = 1;
 let pageSize = DEFAULT_PAGE_SIZE;
 let view = "list";
@@ -74,6 +75,14 @@ function query(sqlText, params = []) {
   return rows;
 }
 
+function distinctValues(name) {
+  return query(`SELECT DISTINCT ${name} AS v FROM item_rows WHERE ${name} IS NOT NULL`).map((r) => r.v);
+}
+
+function skipsWindow(f) {
+  return Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from);
+}
+
 function fillSelects() {
   for (const name of SELECTS) {
     const select = form.elements[name];
@@ -107,7 +116,7 @@ function fillSelects() {
       select.replaceChildren(new Option("Visi", ""), ...values.map((v) => new Option(v, v)));
       continue;
     }
-    const values = query(`SELECT DISTINCT ${name} AS v FROM item_rows WHERE ${name} IS NOT NULL`).map((r) => r.v);
+    const values = distinctValues(name);
     values.sort((a, b) => String(a).localeCompare(String(b), "lt"));
     select.replaceChildren(new Option("Visos", ""), ...values.map((v) => new Option(v, v)));
   }
@@ -145,7 +154,7 @@ function buildWhere(f, { dates = true } = {}) {
   }
   if (f.price_min) { where.push("starting_price_eur >= ?"); params.push(Number(f.price_min)); }
   if (f.price_max) { where.push("starting_price_eur <= ?"); params.push(Number(f.price_max)); }
-  const skipDates = Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from);
+  const skipDates = skipsWindow(f);
   if (dates && !skipDates && f.end_from) { where.push("end_date >= ?"); params.push(f.end_from); }
   if (dates && !skipDates && f.end_to) { where.push("end_date < ?"); params.push(`${f.end_to}T24`); }
   const watched = Watch.watchClause(watchOnly, marks);
