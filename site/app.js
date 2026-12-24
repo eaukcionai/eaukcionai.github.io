@@ -37,9 +37,13 @@ const FULL_URL = "auctions.sqlite";
 const MODEL_URL = "model.json";
 const MODEL_WAIT_MS = 10_000;
 
+// GitHub Pages lets a browser reuse a file for 10 minutes without asking, and a forced reload skips files a script loads.
+// "no-cache" asks every time and downloads only what has changed.
+const FRESH = { cache: "no-cache" };
+
 function fetchBytes(url) {
   // A refresh aborts the request. arrayBuffer resolves only for a whole file, so a cancelled download is never opened and never stored. The next page starts from the recent file again.
-  return fetch(url).then((response) => {
+  return fetch(url, FRESH).then((response) => {
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return response.arrayBuffer();
   });
@@ -48,7 +52,7 @@ function fetchBytes(url) {
 // The page works without predictions, so a missing model only leaves the column out.
 async function loadModel() {
   try {
-    const response = await fetch(MODEL_URL, { signal: AbortSignal.timeout(MODEL_WAIT_MS) });
+    const response = await fetch(MODEL_URL, { ...FRESH, signal: AbortSignal.timeout(MODEL_WAIT_MS) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (error) {
