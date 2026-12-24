@@ -231,6 +231,7 @@ function applyOrder() {
 }
 
 function render() {
+  hideTip();
   const watchOnlyButton = document.getElementById("watch-only");
   watchOnlyButton.textContent = `Tik stebimi (${marks.length})`;
   watchOnlyButton.setAttribute("aria-pressed", String(watchOnly));
@@ -260,7 +261,6 @@ function listSuffix(f) {
 }
 
 function renderStatsWaiting() {
-  hideTip();
   for (const nav of pagers) nav.hidden = true;
   countEl.textContent = archiveState === "failed" ? "Viso archyvo atsiųsti nepavyko." : "Kraunama…";
   const p = document.createElement("p");

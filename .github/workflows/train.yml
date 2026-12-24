@@ -36,7 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # The tip of main, not the triggering commit. A run that waited for another would otherwise conflict with the model that one pushed.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name != 'pull_request' && github.ref || '' }}
       - uses: astral-sh/setup-uv@v10.3.0
       # Exits 1 and writes no model when it ranks recent auctions badly. The page then keeps the old one.
       - name: Train

@@ -154,7 +154,7 @@ async function main() {
       addPredictions();
     });
     if (sort.key === "p_bid") await predicted;
-    else predicted.then(() => model && render());
+    else predicted.then(render);
     render();
     if (scope === "recent") await loadFull(generation);
   } catch (error) {
