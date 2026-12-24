@@ -1,0 +1,62 @@
+name: train
+
+on:
+  schedule:
+    # Monday morning, after the nightly scrape has pushed.
+    - cron: "30 4 * * 1"
+  workflow_dispatch:
+  # A model fits only the features it was trained on, so a change to them needs a new one.
+  push:
+    branches: [main]
+    paths: [src/eaukcionai/features.py, src/eaukcionai/train.py]
+  # Trains and checks, but publishes nothing.
+  pull_request:
+    paths:
+      - src/eaukcionai/features.py
+      - src/eaukcionai/train.py
+      - site/predict.js
+      - scripts/check_model.mjs
+      - .github/workflows/train.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: train-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+      # Exits 1 and writes no model when it ranks recent auctions badly. The page then keeps the old one.
+      - name: Train
+        run: uv run --locked --group train python -m eaukcionai.train --check "$RUNNER_TEMP/check.json"
+      - name: Compare the page's predictions with LightGBM's
+        run: node scripts/check_model.mjs site/model.json "$RUNNER_TEMP/check.json"
+      - name: Commit model
+        if: github.event_name != 'pull_request'
+        run: |
+          git add site/model.json
+          if git diff --cached --quiet; then
+            echo "model unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "model: weekly training $(date -u +%F)"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+  # Pushes made with GITHUB_TOKEN do not trigger other workflows, so deploy from here.
+  pages:
+    needs: train
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

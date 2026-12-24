@@ -109,11 +109,21 @@ Expected runtime is about 35 minutes. The job is stopped at 120, because a night
   - municipality (parsed from the start of `address`, `… r. sav.` / `… m. sav.`)
   - starting price range
   - end-date range
-- **Columns:** sortable, with a link to the original page.
+- **Columns:** sortable, with a link to the original page. Rūšis and Būsena are icons with the value in a tooltip. The kind filter lists every icon with its name, and a phone shows the name beside the icon. A new kind or status has no icon and shows as text until one is added in `site/icons.js`.
 - **Default filter:** live auctions plus those ended in the last 90 days.
 - **Several choices:** kind, subtype, municipality and settlement accept more than one value. The list shows how many items each value would give with the other filters on.
 - **Active filters** are listed above the results, each with a button that removes it.
 - **Remembered filters:** the browser (`localStorage`) keeps the last filters, search text, sorting and page size. The URL holds the same state, except that the default view has a bare address. A bare address opens the remembered filters. A link with filters or a sort wins over them, and replaces them only when the visitor changes a filter. The default window is stored as `90d`, not as a date.
+
+## Predictions
+
+The Prognozė column shows the chance that a live auction gets at least one bid. Its tooltip adds the chance that it sells for at least 1.5 times the starting price.
+
+- **Split of work:** `features.py` turns the archive into features, once, in Python. Training reads them for every ended auction. The site build stores them for live auctions without a bid, in the table `features` of both SQLite files. The browser runs the trees from `site/model.json` on that table (`site/predict.js`), so there is no second copy of the feature code in JavaScript.
+- **Training (`.github/workflows/train.yml`):** every Monday, and whenever `features.py` or `train.py` changes on `main`. The job commits `site/model.json` and deploys the page. Daily training scored no better than weekly in a test on 2026 auctions, and half-yearly training missed that year's change in land auctions.
+- **Two checks before a model is published.** It must rank recent auctions it never saw with an AUC of at least 0.70, and `predict.js` must give the same answers as LightGBM on every live auction. If either fails, the job fails and the page keeps the old model.
+- **Never use the clock time of `end_date` as a feature.** Every bid moves it, so it gives the answer away. Only whole days are safe. The same goes for anything that ended after the auction started.
+- **No model, no column.** The page works as before when the model is missing or was trained on other features than the archive has.
 
 ## Repo layout
 
@@ -125,22 +135,29 @@ src/eaukcionai/
   detail.py     # parse detail page -> auction + items (selectolax)
   store.py      # load/upsert/sort/write JSONL
   run.py        # nightly orchestration (steps 1–5)
-  build_site.py # JSONL -> SQLite
+  address.py    # municipality and settlement from an address
+  features.py   # what the model knows about an auction
+  train.py      # weekly training -> site/model.json
+  build_site.py # JSONL -> SQLite, with features of live auctions
 tests/fixtures/ # saved HTML: bailiff auction, other auction with multiple items, finished auction, HTTP 400 response
 tests/
 site/index.html, style.css
 site/filters.js      # filter values: URL and localStorage format
 site/filter-form.js  # filter controls and the list of active filters
 site/core.js         # page state, SQL queries
-site/list.js, stats-view.js, stats.js, watch.js
+site/list.js, stats-view.js, stats.js, watch.js, icons.js
+site/predict.js      # runs the model
+site/model.json      # written by the training job
+scripts/check_model.mjs # compares predict.js with LightGBM
 site/app.js          # start-up, loading, page events
 data/auctions.jsonl
 data/items.jsonl
 .github/workflows/nightly.yml
 .github/workflows/pages.yml
+.github/workflows/train.yml
 ```
 
-Stack: Python with `uv`, `httpx`, `selectolax` and `pytest`.
+Stack: Python with `uv`, `httpx`, `selectolax` and `pytest`. Only the training job installs `lightgbm`.
 
 ## Risks
 

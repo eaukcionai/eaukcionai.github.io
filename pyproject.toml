@@ -10,6 +10,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=8"]
+train = ["lightgbm>=4.6"]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
