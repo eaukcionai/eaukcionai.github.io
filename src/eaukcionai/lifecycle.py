@@ -28,6 +28,10 @@ def is_known_status(status: str) -> bool:
     return status in LIVE_STATUSES or status in KNOWN_FINAL_STATUSES
 
 
+def is_final_status(status: str | None) -> bool:
+    return bool(status) and status not in LIVE_STATUSES
+
+
 def needs_fetch(auction: Auction | None, *, live: bool) -> bool:
     return live or auction is None or not auction.done
 
@@ -55,7 +59,7 @@ def reconcile(
         final = True
     else:
         page = asdict(observed.auction_fields)
-        final = bool(page["status"]) and page["status"] not in LIVE_STATUSES
+        final = is_final_status(page["status"])
 
     last_seen = run_date if live or prev is None else prev.last_seen
     final_status_seen_at = ((prev and prev.final_status_seen_at) or now) if final else None

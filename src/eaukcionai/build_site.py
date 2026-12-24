@@ -15,7 +15,7 @@ from pathlib import Path
 
 from eaukcionai import store
 from eaukcionai.address import municipality, settlement
-from eaukcionai.features import auction_features, is_live
+from eaukcionai.features import FEATURES_VERSION, auction_features, is_live
 from eaukcionai.model import Auction, Item
 
 RECENT_DAYS = 90
@@ -57,7 +57,7 @@ def write_recent(full: Path, recent: Path, cutoff: str) -> None:
             "CREATE TABLE items AS SELECT * FROM src.items WHERE auction_id IN (SELECT auction_id FROM auctions)"
         )
         dst.execute("CREATE TABLE features AS SELECT * FROM src.features")
-        dst.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        dst.execute("CREATE TABLE meta AS SELECT * FROM src.meta")
         dst.executemany(
             "INSERT INTO meta (key, value) VALUES (?, ?)",
             [("scope", "recent"), ("end_from", cutoff)],
@@ -78,6 +78,8 @@ def write_features(db: sqlite3.Connection, state: store.State) -> None:
         f"INSERT INTO features VALUES ({', '.join('?' * (len(columns) + 1))})",
         ([auction_id, *row.values()] for auction_id, row in rows.items()),
     )
+    db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    db.execute("INSERT INTO meta VALUES ('features_version', ?)", (FEATURES_VERSION,))
 
 
 def build(data_dir: Path, out: Path, today: date | None = None) -> None:

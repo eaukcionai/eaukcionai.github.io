@@ -1,15 +1,21 @@
+import hashlib
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
-from eaukcionai.address import municipality
-from eaukcionai.lifecycle import LIVE_STATUSES
+from eaukcionai import address, lifecycle
 from eaukcionai.model import Auction, Item
 from eaukcionai.store import State
 
 type Value = str | int | float | None
 type Row = dict[str, Value]
+
+# The code a feature's meaning depends on. The page uses a model only on features of the version it was trained on.
+# train.yml trains again when one of these files changes.
+_SOURCES = (__file__, address.__file__, lifecycle.__file__)
+FEATURES_VERSION = hashlib.sha256(b"".join(Path(source).read_bytes() for source in _SOURCES)).hexdigest()[:12]
 
 CATEGORICAL = ("kind", "type", "subtype", "municipality", "paskirtis")
 _SHARE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*/\s*(\d+(?:[.,]\d+)?)$")
@@ -41,11 +47,11 @@ class _Past:
 
 
 def is_live(auction: Auction) -> bool:
-    return auction.status in LIVE_STATUSES
+    return auction.status in lifecycle.LIVE_STATUSES
 
 
 def is_decided(auction: Auction) -> bool:
-    return bool(auction.status) and not is_live(auction) and not auction.status.startswith("Atšaukt")
+    return lifecycle.is_final_status(auction.status) and not auction.status.startswith("Atšaukt")
 
 
 def is_sold(auction: Auction) -> bool:
@@ -95,7 +101,7 @@ def _listing(auction: Auction, items: tuple[Item, ...], start: datetime, end: da
         "kind": auction.kind,
         "type": auction.type,
         "subtype": items[0].subtype if items else None,
-        "municipality": next(iter(_known(municipality(item.address) for item in items)), None),
+        "municipality": next(iter(_known(address.municipality(item.address) for item in items)), None),
         "paskirtis": next(iter(_known(item.paskirtis for item in items)), None),
         "starting_price_eur": price,
         "items": len(items),
@@ -137,8 +143,11 @@ def auction_features(state: State) -> dict[int, Row]:
         events.append((datetime.fromisoformat(auction.start_date), 0, auction.auction_id))
         if is_decided(auction):
             events.append((datetime.fromisoformat(auction.end_date), 1, auction.auction_id))
+    # In the order of the lot. A set would break ties between properties differently on every run.
     keys = {
-        auction.auction_id: set(_known(_property_key(item) for item in state.items.get(auction.auction_id, ())))
+        auction.auction_id: dict.fromkeys(
+            _known(_property_key(item) for item in state.items.get(auction.auction_id, ()))
+        )
         for auction in priced
     }
     past: dict[str, _Past] = {}

@@ -120,10 +120,11 @@ Expected runtime is about 35 minutes. The job is stopped at 120, because a night
 The Prognozė column shows the chance that a live auction gets at least one bid. Its tooltip adds the chance that it sells for at least 1.5 times the starting price.
 
 - **Split of work:** `features.py` turns the archive into features, once, in Python. Training reads them for every ended auction. The site build stores them for live auctions without a bid, in the table `features` of both SQLite files. The browser runs the trees from `site/model.json` on that table (`site/predict.js`), so there is no second copy of the feature code in JavaScript.
-- **Training (`.github/workflows/train.yml`):** every Monday, and whenever `features.py` or `train.py` changes on `main`. The job commits `site/model.json` and deploys the page. Daily training scored no better than weekly in a test on 2026 auctions, and half-yearly training missed that year's change in land auctions.
+- **Training (`.github/workflows/train.yml`):** every Monday, and whenever `train.py` or the code behind the features (`features.py`, `address.py`, `lifecycle.py`) changes on `main`. The job commits `site/model.json` and deploys the page. Daily training scored no better than weekly in a test on 2026 auctions, and half-yearly training missed that year's change in land auctions.
 - **Two checks before a model is published.** It must rank recent auctions it never saw with an AUC of at least 0.70, and `predict.js` must give the same answers as LightGBM on every live auction. If either fails, the job fails and the page keeps the old model.
 - **Never use the clock time of `end_date` as a feature.** Every bid moves it, so it gives the answer away. Only whole days are safe. The same goes for anything that ended after the auction started.
-- **No model, no column.** The page works as before when the model is missing or was trained on other features than the archive has.
+- **No model, no column.** The page works as before when the model is missing or was trained on other features than the archive has. Both carry `features_version`, a hash of the code behind the features. After a change to that code the column is gone until the new model is trained.
+- **The list comes first.** The page asks for the model once the first list has its data, and adds the column when it arrives. Only a list sorted by Prognozė waits for it.
 
 ## Repo layout
 

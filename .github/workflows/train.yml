@@ -2,17 +2,23 @@ name: train
 
 on:
   schedule:
-    # Monday morning, after the nightly scrape has pushed.
+    # GitHub often starts scheduled jobs hours late, so this may train before or after that night's scrape. Either is fine.
     - cron: "30 4 * * 1"
   workflow_dispatch:
   # A model fits only the features it was trained on, so a change to them needs a new one.
   push:
     branches: [main]
-    paths: [src/eaukcionai/features.py, src/eaukcionai/train.py]
+    paths:
+      - src/eaukcionai/address.py
+      - src/eaukcionai/features.py
+      - src/eaukcionai/lifecycle.py
+      - src/eaukcionai/train.py
   # Trains and checks, but publishes nothing.
   pull_request:
     paths:
+      - src/eaukcionai/address.py
       - src/eaukcionai/features.py
+      - src/eaukcionai/lifecycle.py
       - src/eaukcionai/train.py
       - site/predict.js
       - scripts/check_model.mjs

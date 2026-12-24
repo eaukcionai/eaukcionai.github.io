@@ -10,7 +10,7 @@ import lightgbm as lgb
 import numpy as np
 
 from eaukcionai import store
-from eaukcionai.features import CATEGORICAL, Row, auction_features, is_decided, is_live, is_sold
+from eaukcionai.features import CATEGORICAL, FEATURES_VERSION, Row, auction_features, is_decided, is_live, is_sold
 from eaukcionai.model import Auction
 
 log = logging.getLogger("eaukcionai")
@@ -119,11 +119,12 @@ def train(state: store.State) -> tuple[dict, dict]:
             raise WeakModel(f"{target}: AUC {auc:.3f} is below {MIN_AUC}")
         booster = _fit(x, y, names)
         trees = [_flat_tree(tree["tree_structure"]) for tree in booster.dump_model()["tree_info"]]
-        models[target] = {"auc": round(auc, 3), "trees": trees}
+        models[target] = {"trees": trees}
         expected[target] = booster.predict(live_x).tolist()
     model = {
         "trained_on": now.date().isoformat(),
         "auctions": len(decided),
+        "features_version": FEATURES_VERSION,
         "features": names,
         "categories": categories,
         "models": models,

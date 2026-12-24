@@ -117,13 +117,6 @@ function fillSortSelect() {
   sortSelect.replaceChildren(
     ...shownColumns().flatMap((c) => [new Option(`${c.label} ↑`, `${c.key}.asc`), new Option(`${c.label} ↓`, `${c.key}.desc`)]),
   );
-  // Inside the form, but not a filter: the form's handler would save the filters of a shared link.
-  sortSelect.addEventListener("input", (event) => event.stopPropagation());
-  sortSelect.addEventListener("change", () => {
-    const [key, dir] = sortSelect.value.split(".");
-    sort = { key, dir };
-    applyOrder();
-  });
 }
 
 function pageWindow(current, count) {

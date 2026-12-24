@@ -45,7 +45,7 @@ function fetchBytes(url) {
   });
 }
 
-// The page works without predictions, so a missing or slow model only leaves the column out.
+// The page works without predictions, so a missing model only leaves the column out.
 async function loadModel() {
   try {
     const response = await fetch(MODEL_URL, { signal: AbortSignal.timeout(MODEL_WAIT_MS) });
@@ -58,37 +58,28 @@ async function loadModel() {
 }
 
 function addPredictions() {
-  db.run("CREATE TABLE predictions (auction_id INTEGER PRIMARY KEY, p_bid REAL, p_up50 REAL)");
-  // Hides the archive's own view, so filtering and sorting see the predictions as two more columns.
-  db.run(
-    "CREATE TEMP VIEW item_rows AS SELECT r.*, p.p_bid, p.p_up50"
-      + " FROM main.item_rows r LEFT JOIN predictions p ON p.auction_id = r.auction_id",
-  );
-  if (!model) return;
   try {
-    const predictions = query("SELECT * FROM features").map((row) => ({ id: row.auction_id, ...Predict.predict(model, row) }));
+    if (model && model.features_version !== archiveMeta().features_version) throw new Error("the model was trained on other features");
+    const predictions = model ? query("SELECT * FROM features").map((row) => ({ id: row.auction_id, ...Predict.predict(model, row) })) : [];
     db.run("BEGIN");
     for (const { id, p_bid, p_up50 } of predictions) db.run("INSERT INTO predictions VALUES (?, ?, ?)", [id, p_bid, p_up50]);
     db.run("COMMIT");
   } catch (error) {
-    // The model and the archive come from different versions of the page.
     console.warn("no predictions:", error);
     model = null;
   }
+  if (!model && sort.key === "p_bid") sort = DEFAULT_SORT;
+  fillSortSelect();
+}
+
+function archiveMeta() {
+  return Object.fromEntries(query("SELECT key, value FROM meta").map((row) => [row.key, row.value]));
 }
 
 function readCoverage() {
-  scope = "full";
-  coveredFrom = null;
-  try {
-    const meta = Object.fromEntries(query("SELECT key, value FROM meta").map((row) => [row.key, row.value]));
-    if (meta.scope === "recent") {
-      scope = "recent";
-      coveredFrom = meta.end_from || null;
-    }
-  } catch {
-    // The full archive has no meta table.
-  }
+  const meta = archiveMeta();
+  scope = meta.scope === "recent" ? "recent" : "full";
+  coveredFrom = meta.end_from || null;
 }
 
 function install(buffer) {
@@ -97,6 +88,12 @@ function install(buffer) {
   const previous = db;
   db = next;
   itemCountByAuction = null;
+  db.run("CREATE TABLE predictions (auction_id INTEGER PRIMARY KEY, p_bid REAL, p_up50 REAL)");
+  // Hides the archive's own view, so filtering and sorting see the predictions as two more columns.
+  db.run(
+    "CREATE TEMP VIEW item_rows AS SELECT r.*, p.p_bid, p.p_up50"
+      + " FROM main.item_rows r LEFT JOIN predictions p ON p.auction_id = r.auction_id",
+  );
   addPredictions();
   readCoverage();
   archiveState = scope === "recent" ? "loading" : "ready";
@@ -139,7 +136,6 @@ async function main() {
   const generation = ++loadGeneration;
   loadWatch();
   try {
-    const modelLoading = loadModel();
     sqlEngine = await initSqlJs({ locateFile: (file) => SQL_JS_DIR + file });
     let buffer;
     try {
@@ -147,13 +143,18 @@ async function main() {
     } catch {
       buffer = await fetchBytes(FULL_URL);
     }
-    model = await modelLoading;
     if (generation !== loadGeneration) return;
     install(buffer);
     fillSelects();
-    fillSortSelect();
     restoreState();
     showUpdated();
+    // Starts after the recent file has arrived, so the first list never shares its connection with the model.
+    const predicted = loadModel().then((loaded) => {
+      model = loaded;
+      addPredictions();
+    });
+    if (sort.key === "p_bid") await predicted;
+    else predicted.then(() => model && render());
     render();
     if (scope === "recent") await loadFull(generation);
   } catch (error) {
@@ -166,6 +167,13 @@ let debounce;
 form.addEventListener("input", () => {
   clearTimeout(debounce);
   debounce = setTimeout(applyFilters, 150);
+});
+// Inside the form, but not a filter: the form's handler would save the filters of a shared link.
+sortSelect.addEventListener("input", (event) => event.stopPropagation());
+sortSelect.addEventListener("change", () => {
+  const [key, dir] = sortSelect.value.split(".");
+  sort = { key, dir };
+  applyOrder();
 });
 pageSizeSelect.addEventListener("change", () => {
   pageSize = Number(pageSizeSelect.value);

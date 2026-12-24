@@ -1,6 +1,6 @@
 "use strict";
 
-// Icons from Lucide, https://lucide.dev. ISC License, Copyright (c) 2026 Lucide Icons and Contributors.
+// Icons from Lucide, https://lucide.dev. Licence in icons.LICENSE.txt.
 const ICONS = {
   gavel: '<path d="m14 13-8.381 8.38a1 1 0 0 1-3.001-3l8.384-8.381"/><path d="m16 16 6-6"/><path d="m21.5 10.5-8-8"/><path d="m8 8 6-6"/><path d="m8.5 7.5 8 8"/>',
   "briefcase-business": '<path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/>',

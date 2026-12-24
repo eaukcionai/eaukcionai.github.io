@@ -6,6 +6,7 @@ from eaukcionai import store
 from eaukcionai.address import municipality, settlement
 from eaukcionai.build_site import build, recent_cutoff, recent_output
 from eaukcionai.detail import parse_detail
+from eaukcionai.features import FEATURES_VERSION
 from eaukcionai.lifecycle import reconcile
 from eaukcionai.model import Auction, Item
 
@@ -196,8 +197,11 @@ def test_only_live_auctions_without_a_bid_get_features(tmp_path):
     build(tmp_path, out, today=today)
 
     for path in (out, recent_output(out)):
-        rows = sqlite3.connect(path).execute("SELECT auction_id, municipality, starting_price_eur FROM features")
+        db = sqlite3.connect(path)
+        rows = db.execute("SELECT auction_id, municipality, starting_price_eur FROM features")
         assert rows.fetchall() == [(1, "Kauno m. sav.", 1000)]
+        version = db.execute("SELECT value FROM meta WHERE key = 'features_version'")
+        assert version.fetchall() == [(FEATURES_VERSION,)]
 
 
 def test_recent_file_keeps_auctions_inside_the_default_window(tmp_path):
@@ -221,7 +225,7 @@ def test_recent_file_keeps_auctions_inside_the_default_window(tmp_path):
 
     full = sqlite3.connect(out)
     assert full.execute("SELECT auction_id FROM auctions ORDER BY auction_id").fetchall() == [(1,), (2,)]
-    assert full.execute("SELECT name FROM sqlite_master WHERE name = 'meta'").fetchone() is None
+    assert full.execute("SELECT value FROM meta WHERE key = 'scope'").fetchone() is None
 
     recent = sqlite3.connect(recent_output(out))
     assert recent.execute("SELECT value FROM meta WHERE key = 'scope'").fetchone() == ("recent",)

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from eaukcionai.features import auction_features
@@ -61,6 +62,19 @@ def test_history_holds_only_auctions_that_ended_before_this_one_started():
         "price_vs_first": 0.75,
         "last_high_vs_price": 2,
     }
+
+
+def test_a_lot_of_equally_known_properties_takes_the_history_of_the_first():
+    lot = [Item(auction_id=9, item_no=n, name="Butas", unique_nr=f"4400-0000-000{n}") for n in range(1, 9)]
+    # Eight auctions of one property each, all ended at the same moment, then all eight together.
+    singles = [
+        _auction(n, "2026-01-01T09:00:00", "2026-02-01T09:00:00", starting_price_eur=1000 * n) for n in range(1, 9)
+    ]
+    together = _auction(9, "2026-03-01T09:00:00", "2026-04-01T09:00:00", starting_price_eur=1000)
+    items = {n: (replace(item, auction_id=n, item_no=1),) for n, item in enumerate(lot, start=1)}
+    state = State(auctions={a.auction_id: a for a in (*singles, together)}, items=items | {9: tuple(lot)})
+
+    assert auction_features(state)[9]["price_vs_first"] == 1
 
 
 def test_cancelled_and_live_auctions_are_not_history():
