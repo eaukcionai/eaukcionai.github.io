@@ -154,6 +154,7 @@ select.has-tip { cursor: help; }
 table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+th.num { white-space: normal; }
 th button { all: unset; cursor: pointer; }
 th[aria-sort="ascending"] button::after { content: " ▲"; }
 th[aria-sort="descending"] button::after { content: " ▼"; }
@@ -162,8 +163,16 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 td.date { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--ended-bg); color: var(--ended); white-space: nowrap; }
 .status.live { background: var(--live-bg); color: var(--live); }
+.icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-label { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.icon-label:has(.icon), .prediction { cursor: help; }
+.status:has(.icon) { padding: 3px 7px; }
+.multi-option .icon { color: var(--muted); }
 .sub { display: block; color: var(--muted); font-size: 12px; }
 .phone-only { display: none; }
+@media (min-width: 761px) {
+  .icon-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .empty, .error { padding: 32px 16px; text-align: center; color: var(--muted); }
 @media (max-width: 760px) {
   .phone-only { display: flex; }

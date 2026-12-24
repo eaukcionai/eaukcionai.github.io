@@ -18,6 +18,19 @@ function marked(auctionId, itemNo) {
   return marks.some((pair) => pair[0] === auctionId && pair[1] === itemNo);
 }
 
+function predictionLabel(row) {
+  const label = document.createElement("span");
+  label.className = "prediction";
+  label.textContent = chance.format(row.p_bid);
+  bindTip(
+    label,
+    `Tikimybė, kad bus bent vienas statymas: ${chance.format(row.p_bid)}.\n`
+      + `Tikimybė, kad bus parduota bent pusantro karto brangiau už pradinę kainą: ${chance.format(row.p_up50)}.`,
+    { focusable: false },
+  );
+  return label;
+}
+
 function renderRow(row) {
   const tr = document.createElement("tr");
   const watchCell = document.createElement("td");
@@ -50,13 +63,14 @@ function renderRow(row) {
   address.className = "sub";
   address.textContent = [row.address, row.number ? `Nr. ${row.number}` : null].filter(Boolean).join(" · ");
   title.append(link, address);
-  const status = document.createElement("span");
-  status.className = LIVE_STATUSES.has(row.status) ? "status live" : "status";
-  status.textContent = AuctionStats.statusGroup(row.status);
-  for (const column of COLUMNS) {
+  const statusText = AuctionStats.statusGroup(row.status);
+  const status = iconLabel(STATUS_ICONS[statusText], statusText, LIVE_STATUSES.has(row.status) ? "status live" : "status");
+  for (const column of shownColumns()) {
     const value = row[column.key];
     if (column.key === "name") cell(tr, column, title, "title");
     else if (column.key === "status") cell(tr, column, status);
+    else if (column.key === "kind" && value) cell(tr, column, iconLabel(KIND_ICONS[value], value));
+    else if (column.key === "p_bid" && value != null) cell(tr, column, predictionLabel(row), formatOf(column).className);
     else {
       const format = formatOf(column);
       cell(tr, column, value == null ? null : format.text(value), format.className);
@@ -65,15 +79,21 @@ function renderRow(row) {
   return tr;
 }
 
+function predictionTip() {
+  return "Modelio spėjimas, ar aukcionas sulauks bent vieno statymo. Rodomas, kol aukcionas nesibaigė ir statymų dar nėra.\n"
+    + `Modelis apmokytas ${model.trained_on}, pasibaigusių aukcionų: ${eur.format(model.auctions)}.`;
+}
+
 function renderHead() {
   const tr = document.createElement("tr");
   const watchTh = document.createElement("th");
   watchTh.scope = "col";
   watchTh.textContent = "Stebėti";
   tr.append(watchTh);
-  for (const column of COLUMNS) {
+  for (const column of shownColumns()) {
     const th = document.createElement("th");
     th.scope = "col";
+    if (formatOf(column).className) th.className = formatOf(column).className;
     if (sort.key === column.key) th.setAttribute("aria-sort", sort.dir === "asc" ? "ascending" : "descending");
     const button = document.createElement("button");
     button.type = "button";
@@ -84,6 +104,7 @@ function renderHead() {
         : { key: column.key, dir: formatOf(column).firstDir };
       applyOrder();
     });
+    if (column.key === "p_bid") bindTip(button, predictionTip(), { focusable: false, toggleOnClick: false });
     th.append(button);
     tr.append(th);
   }
@@ -94,15 +115,8 @@ function renderHead() {
 
 function fillSortSelect() {
   sortSelect.replaceChildren(
-    ...COLUMNS.flatMap((c) => [new Option(`${c.label} ↑`, `${c.key}.asc`), new Option(`${c.label} ↓`, `${c.key}.desc`)]),
+    ...shownColumns().flatMap((c) => [new Option(`${c.label} ↑`, `${c.key}.asc`), new Option(`${c.label} ↓`, `${c.key}.desc`)]),
   );
-  // Inside the form, but not a filter: the form's handler would save the filters of a shared link.
-  sortSelect.addEventListener("input", (event) => event.stopPropagation());
-  sortSelect.addEventListener("change", () => {
-    const [key, dir] = sortSelect.value.split(".");
-    sort = { key, dir };
-    applyOrder();
-  });
 }
 
 function pageWindow(current, count) {
@@ -217,6 +231,7 @@ function applyOrder() {
 }
 
 function render() {
+  hideTip();
   const watchOnlyButton = document.getElementById("watch-only");
   watchOnlyButton.textContent = `Tik stebimi (${marks.length})`;
   watchOnlyButton.setAttribute("aria-pressed", String(watchOnly));
@@ -246,7 +261,6 @@ function listSuffix(f) {
 }
 
 function renderStatsWaiting() {
-  hideTip();
   for (const nav of pagers) nav.hidden = true;
   countEl.textContent = archiveState === "failed" ? "Viso archyvo atsiųsti nepavyko." : "Kraunama…";
   const p = document.createElement("p");

@@ -34,6 +34,8 @@ function loadWatch() {
 
 const RECENT_URL = "auctions-recent.sqlite";
 const FULL_URL = "auctions.sqlite";
+const MODEL_URL = "model.json";
+const MODEL_WAIT_MS = 10_000;
 
 function fetchBytes(url) {
   // A refresh aborts the request. arrayBuffer resolves only for a whole file, so a cancelled download is never opened and never stored. The next page starts from the recent file again.
@@ -43,18 +45,41 @@ function fetchBytes(url) {
   });
 }
 
-function readCoverage() {
-  scope = "full";
-  coveredFrom = null;
+// The page works without predictions, so a missing model only leaves the column out.
+async function loadModel() {
   try {
-    const meta = Object.fromEntries(query("SELECT key, value FROM meta").map((row) => [row.key, row.value]));
-    if (meta.scope === "recent") {
-      scope = "recent";
-      coveredFrom = meta.end_from || null;
-    }
-  } catch {
-    // The full archive has no meta table.
+    const response = await fetch(MODEL_URL, { signal: AbortSignal.timeout(MODEL_WAIT_MS) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    console.warn("no predictions:", error);
+    return null;
   }
+}
+
+function addPredictions() {
+  try {
+    if (model && model.features_version !== archiveMeta().features_version) throw new Error("the model was trained on other features");
+    const predictions = model ? query("SELECT * FROM features").map((row) => ({ id: row.auction_id, ...Predict.predict(model, row) })) : [];
+    db.run("BEGIN");
+    for (const { id, p_bid, p_up50 } of predictions) db.run("INSERT INTO predictions VALUES (?, ?, ?)", [id, p_bid, p_up50]);
+    db.run("COMMIT");
+  } catch (error) {
+    console.warn("no predictions:", error);
+    model = null;
+  }
+  if (!model && sort.key === "p_bid") sort = DEFAULT_SORT;
+  fillSortSelect();
+}
+
+function archiveMeta() {
+  return Object.fromEntries(query("SELECT key, value FROM meta").map((row) => [row.key, row.value]));
+}
+
+function readCoverage() {
+  const meta = archiveMeta();
+  scope = meta.scope === "recent" ? "recent" : "full";
+  coveredFrom = meta.end_from || null;
 }
 
 function install(buffer) {
@@ -63,6 +88,13 @@ function install(buffer) {
   const previous = db;
   db = next;
   itemCountByAuction = null;
+  db.run("CREATE TABLE predictions (auction_id INTEGER PRIMARY KEY, p_bid REAL, p_up50 REAL)");
+  // Hides the archive's own view, so filtering and sorting see the predictions as two more columns.
+  db.run(
+    "CREATE TEMP VIEW item_rows AS SELECT r.*, p.p_bid, p.p_up50"
+      + " FROM main.item_rows r LEFT JOIN predictions p ON p.auction_id = r.auction_id",
+  );
+  addPredictions();
   readCoverage();
   archiveState = scope === "recent" ? "loading" : "ready";
   if (previous) previous.close();
@@ -114,9 +146,15 @@ async function main() {
     if (generation !== loadGeneration) return;
     install(buffer);
     fillSelects();
-    fillSortSelect();
     restoreState();
     showUpdated();
+    // Starts after the recent file has arrived, so the first list never shares its connection with the model.
+    const predicted = loadModel().then((loaded) => {
+      model = loaded;
+      addPredictions();
+    });
+    if (sort.key === "p_bid") await predicted;
+    else predicted.then(render);
     render();
     if (scope === "recent") await loadFull(generation);
   } catch (error) {
@@ -129,6 +167,13 @@ let debounce;
 form.addEventListener("input", () => {
   clearTimeout(debounce);
   debounce = setTimeout(applyFilters, 150);
+});
+// Inside the form, but not a filter: the form's handler would save the filters of a shared link.
+sortSelect.addEventListener("input", (event) => event.stopPropagation());
+sortSelect.addEventListener("change", () => {
+  const [key, dir] = sortSelect.value.split(".");
+  sort = { key, dir };
+  applyOrder();
 });
 pageSizeSelect.addEventListener("change", () => {
   pageSize = Number(pageSizeSelect.value);

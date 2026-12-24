@@ -1,9 +1,12 @@
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from eaukcionai import store
-from eaukcionai.build_site import build, municipality, recent_cutoff, recent_output, settlement
+from eaukcionai.address import municipality, settlement
+from eaukcionai.build_site import build, recent_cutoff, recent_output
 from eaukcionai.detail import parse_detail
+from eaukcionai.features import FEATURES_VERSION
 from eaukcionai.lifecycle import reconcile
 from eaukcionai.model import Auction, Item
 
@@ -183,6 +186,24 @@ def _auction(auction_id: int, end_date: str) -> Auction:
     )
 
 
+def test_only_live_auctions_without_a_bid_get_features(tmp_path):
+    today = date(2026, 11, 2)
+    quiet = _auction(1, "2026-11-20T00:00:00")
+    with_bid = replace(_auction(2, "2026-11-20T00:00:00"), highest_bid_eur=1100)
+    ended = replace(_auction(3, "2026-11-01T00:00:00"), status="Neįvykęs")
+    item = Item(auction_id=1, item_no=1, name="Butas", address="Kauno m. sav. Kauno m.")
+    store.write(tmp_path, store.State(auctions={a.auction_id: a for a in (quiet, with_bid, ended)}, items={1: (item,)}))
+    out = tmp_path / "auctions.sqlite"
+    build(tmp_path, out, today=today)
+
+    for path in (out, recent_output(out)):
+        db = sqlite3.connect(path)
+        rows = db.execute("SELECT auction_id, municipality, starting_price_eur FROM features")
+        assert rows.fetchall() == [(1, "Kauno m. sav.", 1000)]
+        version = db.execute("SELECT value FROM meta WHERE key = 'features_version'")
+        assert version.fetchall() == [(FEATURES_VERSION,)]
+
+
 def test_recent_file_keeps_auctions_inside_the_default_window(tmp_path):
     today = date(2026, 11, 2)
     cutoff = recent_cutoff(today)
@@ -204,7 +225,7 @@ def test_recent_file_keeps_auctions_inside_the_default_window(tmp_path):
 
     full = sqlite3.connect(out)
     assert full.execute("SELECT auction_id FROM auctions ORDER BY auction_id").fetchall() == [(1,), (2,)]
-    assert full.execute("SELECT name FROM sqlite_master WHERE name = 'meta'").fetchone() is None
+    assert full.execute("SELECT value FROM meta WHERE key = 'scope'").fetchone() is None
 
     recent = sqlite3.connect(recent_output(out))
     assert recent.execute("SELECT value FROM meta WHERE key = 'scope'").fetchone() == ("recent",)

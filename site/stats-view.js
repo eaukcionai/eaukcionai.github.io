@@ -207,7 +207,6 @@ function col(label, tipText) {
 }
 
 function renderStats(f) {
-  hideTip();
   for (const nav of pagers) nav.hidden = true;
   const market = loadObservations(f);
   const current = market.filter((obs) => inWindow(obs, f));

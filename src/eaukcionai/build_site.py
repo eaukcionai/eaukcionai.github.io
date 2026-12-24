@@ -7,7 +7,6 @@ of slack for a browser behind UTC. The full file follows in the background.
 Usage: uv run python -m eaukcionai.build_site [DATA_DIR] [OUT]
 """
 
-import re
 import sqlite3
 import sys
 from dataclasses import asdict, fields
@@ -15,28 +14,13 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from eaukcionai import store
+from eaukcionai.address import municipality, settlement
+from eaukcionai.features import FEATURES_VERSION, auction_features, is_live
 from eaukcionai.model import Auction, Item
 
-_MUNICIPALITY = re.compile(r"^(\S+(?: \S+)?(?: [rm]\.)? sav\.)")
-_LOCALITY = re.compile(r"^((?:\S+ )*(?:mstl\.|vs\.|k\.|m\.))(?!\S)")
 RECENT_DAYS = 90
 # The page's default window is 90 local days. Two more days cover a browser behind UTC and a page opened the day after the build.
 RECENT_SLACK_DAYS = 2
-
-
-def municipality(address: str | None) -> str | None:
-    """`Telšių r. sav. Telšių m. ...` -> `Telšių r. sav.`; None when the address has no municipality prefix."""
-    match = _MUNICIPALITY.match(address or "")
-    return match[1] if match else None
-
-
-def settlement(address: str | None) -> str | None:
-    """`Telšių r. sav. Telšių m. ...` -> `Telšių m.`. Cities, towns, villages, and homesteads share one list."""
-    prefix = municipality(address)
-    if prefix is None or address is None:
-        return None
-    match = _LOCALITY.match(address[len(prefix) :].lstrip())
-    return match[1] if match else None
 
 
 def _columns(cls) -> list[str]:
@@ -72,12 +56,30 @@ def write_recent(full: Path, recent: Path, cutoff: str) -> None:
         dst.execute(
             "CREATE TABLE items AS SELECT * FROM src.items WHERE auction_id IN (SELECT auction_id FROM auctions)"
         )
-        dst.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        dst.execute("CREATE TABLE features AS SELECT * FROM src.features")
+        dst.execute("CREATE TABLE meta AS SELECT * FROM src.meta")
         dst.executemany(
             "INSERT INTO meta (key, value) VALUES (?, ?)",
             [("scope", "recent"), ("end_from", cutoff)],
         )
         dst.execute(view)
+
+
+def write_features(db: sqlite3.Connection, state: store.State) -> None:
+    # The page predicts from these rows. An auction that has ended or already has a bid needs no prediction.
+    rows = {
+        auction_id: row
+        for auction_id, row in auction_features(state).items()
+        if is_live(state.auctions[auction_id]) and state.auctions[auction_id].highest_bid_eur is None
+    }
+    columns = list(next(iter(rows.values()), {}))
+    db.execute(f"CREATE TABLE features ({', '.join(['auction_id INTEGER PRIMARY KEY', *columns])})")
+    db.executemany(
+        f"INSERT INTO features VALUES ({', '.join('?' * (len(columns) + 1))})",
+        ([auction_id, *row.values()] for auction_id, row in rows.items()),
+    )
+    db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    db.execute("INSERT INTO meta VALUES ('features_version', ?)", (FEATURES_VERSION,))
 
 
 def build(data_dir: Path, out: Path, today: date | None = None) -> None:
@@ -101,6 +103,7 @@ def build(data_dir: Path, out: Path, today: date | None = None) -> None:
             ),
         )
         db.execute(_item_rows_sql(auction_columns, item_columns))
+        write_features(db, state)
     db.close()
     write_recent(out, recent_output(out), recent_cutoff(today or datetime.now(UTC).date()))
 
