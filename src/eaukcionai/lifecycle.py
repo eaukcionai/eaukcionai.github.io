@@ -4,6 +4,10 @@ An auction is fetched every night while it is in the live listing. After it leav
 fetched until a final status shows up, then once more on a later night, then never again.
 An auction that never shows a final status stops being fetched 30 days after it was last
 listed. HTTP 400 for a known id counts as a final status.
+
+Unrecorded ids among the newest RECHECK_IDS are fetched every night too. An auction published
+and cancelled between two listing crawls shows up only there, and an id that answers HTTP 400
+today can be published later.
 """
 
 from dataclasses import asdict, fields, replace
@@ -14,6 +18,9 @@ from eaukcionai.model import Auction, AuctionFields, Detail, Missing, auction_ur
 LIVE_STATUSES = frozenset({"Paskelbtas", "Paskelbtos", "Vykstančios", "Vykstantis"})
 KNOWN_FINAL_STATUSES = frozenset({"Įvykusios", "Įvykęs", "Neįvykusios", "Neįvykęs", "Atšauktos", "Baigtos"})
 GIVE_UP_AFTER = timedelta(days=30)
+# 2,000 covers the usual delay between creating an id and publishing it.
+# 4,000 also reaches 340275, the oldest auction missed since the backfill, until about 2027-01-01.
+RECHECK_IDS = 4000
 _PAGE_FIELDS = tuple(f.name for f in fields(AuctionFields))
 
 
@@ -22,7 +29,7 @@ def is_known_status(status: str) -> bool:
 
 
 def needs_fetch(auction: Auction | None, *, live: bool) -> bool:
-    return live or (auction is not None and not auction.done)
+    return live or auction is None or not auction.done
 
 
 def discover(auction_id: int, observed: Detail, *, now: datetime) -> Auction:

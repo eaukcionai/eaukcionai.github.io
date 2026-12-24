@@ -134,5 +134,5 @@ def test_a_relisted_auction_is_fetched_again_and_not_done():
     assert (relisted.last_seen, relisted.final_status_seen_at, relisted.done) == (date(2026, 10, 5), None, False)
 
 
-def test_needs_fetch_for_unknown_ids_only_when_listed():
-    assert (needs_fetch(None, live=True), needs_fetch(None, live=False)) == (True, False)
+def test_needs_fetch_for_unrecorded_ids_listed_or_not():
+    assert (needs_fetch(None, live=True), needs_fetch(None, live=False)) == (True, True)

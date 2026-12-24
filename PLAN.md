@@ -11,7 +11,7 @@ A nightly archive of auctions from <https://www.eaukcionai.lt>, plus a friendlie
 |---|---|
 | Scope | Every auction type (vehicles, movable property, real estate, …). Filtering happens in the view. |
 | Storage | Two JSONL files (one object per line, sorted by ID), linked by `auction_id` as one-to-many. |
-| Detail fetching | Every live auction is fetched every night. After an auction leaves the listing it is re-fetched until its status is final, then **once more**, then never again. If no final status appears within 30 days, it stops anyway. |
+| Detail fetching | Every live auction is fetched every night. After an auction leaves the listing it is re-fetched until its status is final, then **once more**, then never again. If no final status appears within 30 days, it stops anyway. Every unrecorded ID among the newest 4,000 is fetched every night too, because an auction published and cancelled between two crawls never shows up in the listing. |
 | Changes | Only the latest values are kept, plus `first_seen`/`last_seen`. Git history is the audit trail. |
 | Personal data | Owner names (`Savininkai`), bailiff/contact persons and free-text descriptions are **never** stored. |
 | Backfill | Not in v1 (see Later). |
@@ -56,7 +56,7 @@ A nightly archive of auctions from <https://www.eaukcionai.lt>, plus a friendlie
 | `registration_start`, `registration_end` | ISO or `null` (bailiff auctions have none) |
 | `starting_price_eur` | number |
 | `highest_bid_eur` | number or `null` |
-| `first_seen`, `last_seen` | UTC date: first and last time the auction appeared in the listing |
+| `first_seen`, `last_seen` | UTC date: first and last time the auction appeared in the listing. An auction found by its ID and never listed gets the date of its first fetch for both |
 | `last_fetched` | UTC timestamp |
 | `final_status_seen_at` | UTC timestamp when a final status was first recorded, or `null` |
 | `done` | bool. Set after the one extra fetch that follows the final status, or after the 30-day cap. |
@@ -85,16 +85,17 @@ On every write, both files are sorted by key and use stable key order, so git di
    - If the status is final and `final_status_seen_at` is `null`, set it.
    - If `final_status_seen_at` was already set **before this run**, this is the one extra fetch, so set `done = true`.
    - If more than 30 days have passed since `last_seen` and there is still no final status, set `done = true`.
-4. Write the files. Commit only if something changed (as `github-actions[bot]`), then trigger the Pages deploy.
+4. Fetch the detail page of every unrecorded ID among the newest 4,000. HTTP 400 records nothing. A page that can't be fetched is logged and tried again the next night, without failing the run.
+5. Write the files. Commit only if something changed (as `github-actions[bot]`), then trigger the Pages deploy.
 
 HTTP rules:
 - 1 request/s, using a `User-Agent` that names the repo URL.
 - Retries with exponential backoff on 5xx and timeouts.
-- HTTP 400 means the auction is missing: record it, don't retry.
+- HTTP 400 means the auction is missing: don't retry it in the same run. A recent missing ID is asked for again the next night, because IDs are handed out before the auction is published.
 
 Failure guard: the run fails, so GitHub's failure email is sent, if a page that returns 200 parses with no core fields (`Pradžios data`/`Pabaigos data`). Comparing the live count with the listing count catches layout changes.
 
-Expected runtime is about 20–25 minutes.
+Expected runtime is about 35 minutes. The job is stopped at 120, because a night with many connection timeouts takes over an hour, and data is only written at the end.
 
 ## View (GitHub Pages, `.github/workflows/pages.yml`)
 
@@ -120,7 +121,7 @@ src/eaukcionai/
   listing.py    # parse listing pages -> live ids (+ listing fields)
   detail.py     # parse detail page -> auction + items (selectolax)
   store.py      # load/upsert/sort/write JSONL
-  run.py        # nightly orchestration (steps 1–4)
+  run.py        # nightly orchestration (steps 1–5)
   build_site.py # JSONL -> SQLite
 tests/fixtures/ # saved HTML: bailiff auction, other auction with multiple items, finished auction, HTTP 400 response
 tests/

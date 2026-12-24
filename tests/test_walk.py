@@ -4,6 +4,7 @@ import httpx
 
 from eaukcionai import store
 from eaukcionai.fetch import Client
+from eaukcionai.lifecycle import RECHECK_IDS
 from eaukcionai.run import main as run_main
 from eaukcionai.walk import CHECKPOINT_EVERY, main
 
@@ -138,22 +139,41 @@ def test_max_fetches_pauses_and_resume_continues(tmp_path):
     assert requested == ["12", "13", "14"]
 
 
-def test_nightly_keeps_gaps_and_skips_walked_auctions(tmp_path):
-    assert main(["10", "11", "--data-dir", str(tmp_path)], client({"10": (200, page("Įvykęs"))})) == 0
-    gaps = (tmp_path / "gaps.jsonl").read_bytes()
+def nightly_client(listed: int, routes: dict[str, tuple[int, str]], requested: list[str]) -> Client:
     listing = (
-        '<ul class="bid_list"><li><h2 class="no"><a href="auction.do?id=50">50</a></h2></li></ul>'
+        f'<ul class="bid_list"><li><h2 class="no"><a href="auction.do?id={listed}">{listed}</a></h2></li></ul>'
         '<a class="paginationLink" data-page="0">1</a>'
     )
-    requested: list[str] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
-        if request.url.params.get("id"):
-            requested.append(request.url.params["id"])
-            return httpx.Response(200, text=page("Paskelbtas"))
-        return httpx.Response(200, text=listing)
+        auction_id = request.url.params.get("id")
+        if auction_id is None:
+            return httpx.Response(200, text=listing)
+        requested.append(auction_id)
+        status, body = routes.get(auction_id, (400, ""))
+        return httpx.Response(status, text=body)
 
-    nightly = Client(transport=httpx.MockTransport(handle), interval=0, sleep=lambda _: None)
+    return Client(transport=httpx.MockTransport(handle), interval=0, sleep=lambda _: None)
+
+
+def test_nightly_keeps_old_gaps_and_skips_walked_auctions(tmp_path):
+    assert main(["10", "11", "--data-dir", str(tmp_path)], client({"10": (200, page("Įvykęs"))})) == 0
+    gaps = (tmp_path / "gaps.jsonl").read_bytes()
+    listed = 11 + RECHECK_IDS
+    requested: list[str] = []
+    nightly = nightly_client(listed, {str(listed): (200, page("Paskelbtas"))}, requested)
     assert run_main(["--data-dir", str(tmp_path)], nightly) == 0
     assert "10" not in requested and "11" not in requested
     assert (tmp_path / "gaps.jsonl").read_bytes() == gaps
+
+
+def test_nightly_records_a_recent_gap_that_was_published_later(tmp_path):
+    assert main(["10", "11", "--data-dir", str(tmp_path)], client({"10": (200, page("Įvykęs"))})) == 0
+    requested: list[str] = []
+    routes = {"11": (200, page("Atšauktos")), "50": (200, page("Paskelbtas"))}
+    assert run_main(["--data-dir", str(tmp_path)], nightly_client(50, routes, requested)) == 0
+    state = store.load(tmp_path)
+    assert "10" not in requested
+    assert list(state.auctions) == [10, 11, 50]
+    assert state.auctions[11].status == "Atšauktos"
+    assert list(state.gaps) == []

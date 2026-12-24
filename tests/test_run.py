@@ -6,7 +6,7 @@ import pytest
 
 from eaukcionai import store
 from eaukcionai.fetch import Client
-from eaukcionai.lifecycle import reconcile
+from eaukcionai.lifecycle import RECHECK_IDS, reconcile
 from eaukcionai.model import AuctionFields, Detail
 from eaukcionai.run import main
 
@@ -63,6 +63,51 @@ def test_parse_failure_keeps_record_writes_the_rest_and_exits_1(tmp_path, fixtur
     assert (fetched.status, fetched.first_seen, fetched.done) == ("Vykstančios", datetime.now(UTC).date(), False)
     assert [i.name for i in state.items[338315]][:2] == ["Žemės sklypas", "Gyvenamas namas"]
     assert state.auctions[300000].last_seen == date(2025, 2, 1)
+
+
+@pytest.mark.parametrize(("ids_behind_newest", "recorded"), [(RECHECK_IDS - 1, [338315]), (RECHECK_IDS, [])])
+def test_unlisted_unrecorded_id_is_recorded_inside_the_recheck_window(
+    tmp_path, caplog, fixture_text, ids_behind_newest, recorded
+):
+    newest = 338315 + ids_behind_newest
+    routes = {
+        "page=0": (200, listing_html(range(newest, newest + 1), last_page=0)),
+        "338315": (200, fixture_text("auction_338315.html")),
+    }
+    exit_code = main(["--data-dir", str(tmp_path)], client(routes))
+
+    assert exit_code == 0
+    assert sorted(store.load(tmp_path).auctions) == recorded
+    assert [r.message for r in caplog.records if "HTTP 400" in r.message] == [
+        f"auction {newest}: listed but HTTP 400, skipped"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "exit_code"), [(500, "", 0), (200, "<html><body>maintenance</body></html>", 1)]
+)
+def test_unrecorded_id_fails_the_run_only_when_its_page_cannot_be_parsed(
+    tmp_path, caplog, fixture_text, status, body, exit_code
+):
+    routes = {
+        "page=0": (200, listing_html(range(338315, 338316), last_page=0)),
+        "338315": (200, fixture_text("auction_338315.html")),
+        "338314": (status, body),
+    }
+    assert main(["--data-dir", str(tmp_path)], client(routes)) == exit_code
+    assert list(store.load(tmp_path).auctions) == [338315]
+    assert "338314" in caplog.text
+
+
+@pytest.mark.parametrize("smoke_args", [["--max-pages", "1"], ["--max-details", "1"]])
+def test_smoke_runs_fetch_listed_auctions_only(tmp_path, fixture_text, smoke_args):
+    routes = {
+        "page=0": (200, listing_html(range(338315, 338316), last_page=0)),
+        "338314": (200, fixture_text("auction_338314.html")),
+        "338315": (200, fixture_text("auction_338315.html")),
+    }
+    assert main(["--data-dir", str(tmp_path), *smoke_args], client(routes)) == 0
+    assert list(store.load(tmp_path).auctions) == [338315]
 
 
 @pytest.mark.parametrize("extra_args", [[], ["--max-pages", "2"]])
