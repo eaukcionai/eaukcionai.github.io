@@ -96,8 +96,9 @@ function fillSortSelect() {
   sortSelect.replaceChildren(
     ...COLUMNS.flatMap((c) => [new Option(`${c.label} ↑`, `${c.key}.asc`), new Option(`${c.label} ↓`, `${c.key}.desc`)]),
   );
-  sortSelect.addEventListener("change", (event) => {
-    event.stopPropagation();
+  // Inside the form, but not a filter: the form's handler would save the filters of a shared link.
+  sortSelect.addEventListener("input", (event) => event.stopPropagation());
+  sortSelect.addEventListener("change", () => {
     const [key, dir] = sortSelect.value.split(".");
     sort = { key, dir };
     applyOrder();
@@ -171,16 +172,16 @@ function toParams(f) {
 }
 
 function writeHash(f) {
-  let hash = withOrder(toParams(f));
-  // The bare address opens the remembered filters. A bookmark of the default view must stay bare to do that.
-  const isDefault = pageSize === DEFAULT_PAGE_SIZE && sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir
-    && toParams(f).toString() === toParams(DEFAULT_FILTERS).toString();
-  if (isDefault) hash = new URLSearchParams();
+  const hash = withOrder(toParams(f));
   if (page > 1) hash.set("page", String(page));
   if (view === "stats") hash.set("view", "stats");
   if (grain !== "week") hash.set("grain", grain);
   if (placeLevel !== "municipality") hash.set("place", placeLevel);
-  history.replaceState(null, "", hash.size ? `#${hash}` : location.pathname + location.search);
+  // The bare address opens the remembered filters. A bookmark of the default view must stay bare to do that.
+  const plain = toParams(DEFAULT_FILTERS);
+  plain.set("sort", `${DEFAULT_SORT.key}.${DEFAULT_SORT.dir}`);
+  const address = hash.toString() === plain.toString() ? location.pathname + location.search : `#${hash}`;
+  history.replaceState(null, "", address);
 }
 
 function rememberedParams() {
