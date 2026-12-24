@@ -103,7 +103,7 @@ function createMultiSelect(field) {
       const count = document.createElement("span");
       count.className = "multi-count";
       count.textContent = eur.format(counts.get(value) ?? 0);
-      row.append(box, text, count);
+      row.append(box, ...(name === "kind" && KIND_ICONS[value] ? [icon(KIND_ICONS[value])] : []), text, count);
       return row;
     }));
     search.hidden = list.children.length <= SEARCHABLE_FROM;

@@ -17,6 +17,7 @@ const COLUMNS = [
   { key: "status", label: "Būsena", sql: "status" },
   { key: "starting_price_eur", label: "Pradinė kaina", sql: "starting_price_eur", format: "number" },
   { key: "highest_bid_eur", label: "Didžiausia kaina", sql: "highest_bid_eur", format: "number" },
+  { key: "p_bid", label: "Prognozė", sql: "p_bid", format: "chance" },
   { key: "area_m2", label: "Plotas, m²", sql: "area_m2", format: "number" },
   { key: "price_per_m2", label: "Eur/m²", sql: "price_per_m2", format: "perM2" },
   { key: "first_seen", label: "Paskelbta", sql: "first_seen", format: "date" },
@@ -33,6 +34,7 @@ const sortSelect = document.getElementById("sort");
 const pageSizeSelect = document.getElementById("page-size");
 const pagers = [document.getElementById("pager"), document.getElementById("pager-bottom")];
 let db;
+let model = null;
 let sqlEngine;
 let loadGeneration = 0;
 let scope = "full";
@@ -48,6 +50,7 @@ let itemCountByAuction;
 let marks = [];
 let watchOnly = false;
 const pct = new Intl.NumberFormat("lt-LT", { style: "percent", maximumFractionDigits: 1 });
+const chance = new Intl.NumberFormat("lt-LT", { style: "percent", maximumFractionDigits: 0 });
 
 const fold = (s) => (s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("lt");
 const eur = new Intl.NumberFormat("lt-LT", { maximumFractionDigits: 2 });
@@ -56,12 +59,14 @@ const FORMATS = {
   text: { text: (v) => v, firstDir: "asc", sqlOrder: false },
   number: { text: (v) => eur.format(v), className: "num", firstDir: "desc", sqlOrder: true },
   perM2: { text: (v) => formatPerM2(v), className: "num", firstDir: "desc", sqlOrder: true },
+  chance: { text: (v) => chance.format(v), className: "num", firstDir: "desc", sqlOrder: true },
   date: { text: (v) => v.replace("T", " ").slice(0, 16), className: "date", firstDir: "desc", sqlOrder: true },
 };
 const formatOf = (column) => FORMATS[column.format ?? "text"];
 for (const column of COLUMNS) {
   if (column.format && !FORMATS[column.format]) throw new Error(`unknown format ${column.format} on ${column.key}`);
 }
+const shownColumns = () => COLUMNS.filter((column) => column.key !== "p_bid" || model);
 const ITEM_WORD = { one: "objektas", few: "objektai" };
 const plural = new Intl.PluralRules("lt");
 const items = (n) => `${n} ${ITEM_WORD[plural.select(n)] ?? "objektų"}`;

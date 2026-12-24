@@ -34,6 +34,8 @@ function loadWatch() {
 
 const RECENT_URL = "auctions-recent.sqlite";
 const FULL_URL = "auctions.sqlite";
+const MODEL_URL = "model.json";
+const MODEL_WAIT_MS = 10_000;
 
 function fetchBytes(url) {
   // A refresh aborts the request. arrayBuffer resolves only for a whole file, so a cancelled download is never opened and never stored. The next page starts from the recent file again.
@@ -41,6 +43,38 @@ function fetchBytes(url) {
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return response.arrayBuffer();
   });
+}
+
+// The page works without predictions, so a missing or slow model only leaves the column out.
+async function loadModel() {
+  try {
+    const response = await fetch(MODEL_URL, { signal: AbortSignal.timeout(MODEL_WAIT_MS) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    console.warn("no predictions:", error);
+    return null;
+  }
+}
+
+function addPredictions() {
+  db.run("CREATE TABLE predictions (auction_id INTEGER PRIMARY KEY, p_bid REAL, p_up50 REAL)");
+  // Hides the archive's own view, so filtering and sorting see the predictions as two more columns.
+  db.run(
+    "CREATE TEMP VIEW item_rows AS SELECT r.*, p.p_bid, p.p_up50"
+      + " FROM main.item_rows r LEFT JOIN predictions p ON p.auction_id = r.auction_id",
+  );
+  if (!model) return;
+  try {
+    const predictions = query("SELECT * FROM features").map((row) => ({ id: row.auction_id, ...Predict.predict(model, row) }));
+    db.run("BEGIN");
+    for (const { id, p_bid, p_up50 } of predictions) db.run("INSERT INTO predictions VALUES (?, ?, ?)", [id, p_bid, p_up50]);
+    db.run("COMMIT");
+  } catch (error) {
+    // The model and the archive come from different versions of the page.
+    console.warn("no predictions:", error);
+    model = null;
+  }
 }
 
 function readCoverage() {
@@ -63,6 +97,7 @@ function install(buffer) {
   const previous = db;
   db = next;
   itemCountByAuction = null;
+  addPredictions();
   readCoverage();
   archiveState = scope === "recent" ? "loading" : "ready";
   if (previous) previous.close();
@@ -104,6 +139,7 @@ async function main() {
   const generation = ++loadGeneration;
   loadWatch();
   try {
+    const modelLoading = loadModel();
     sqlEngine = await initSqlJs({ locateFile: (file) => SQL_JS_DIR + file });
     let buffer;
     try {
@@ -111,6 +147,7 @@ async function main() {
     } catch {
       buffer = await fetchBytes(FULL_URL);
     }
+    model = await modelLoading;
     if (generation !== loadGeneration) return;
     install(buffer);
     fillSelects();
