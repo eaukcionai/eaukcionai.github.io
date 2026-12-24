@@ -6,7 +6,7 @@ import pytest
 
 from eaukcionai import store
 from eaukcionai.fetch import Client
-from eaukcionai.lifecycle import reconcile
+from eaukcionai.lifecycle import RECHECK_IDS, reconcile
 from eaukcionai.model import AuctionFields, Detail
 from eaukcionai.run import main
 
@@ -63,6 +63,24 @@ def test_parse_failure_keeps_record_writes_the_rest_and_exits_1(tmp_path, fixtur
     assert (fetched.status, fetched.first_seen, fetched.done) == ("Vykstančios", datetime.now(UTC).date(), False)
     assert [i.name for i in state.items[338315]][:2] == ["Žemės sklypas", "Gyvenamas namas"]
     assert state.auctions[300000].last_seen == date(2025, 2, 1)
+
+
+@pytest.mark.parametrize(("ids_behind_newest", "recorded"), [(RECHECK_IDS - 1, [338315]), (RECHECK_IDS, [])])
+def test_unlisted_unrecorded_id_is_recorded_inside_the_recheck_window(
+    tmp_path, caplog, fixture_text, ids_behind_newest, recorded
+):
+    newest = 338315 + ids_behind_newest
+    routes = {
+        "page=0": (200, listing_html(range(newest, newest + 1), last_page=0)),
+        "338315": (200, fixture_text("auction_338315.html")),
+    }
+    exit_code = main(["--data-dir", str(tmp_path)], client(routes))
+
+    assert exit_code == 0
+    assert sorted(store.load(tmp_path).auctions) == recorded
+    assert [r.message for r in caplog.records if "HTTP 400" in r.message] == [
+        f"auction {newest}: listed but HTTP 400, skipped"
+    ]
 
 
 @pytest.mark.parametrize("extra_args", [[], ["--max-pages", "2"]])

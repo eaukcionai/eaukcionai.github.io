@@ -61,9 +61,12 @@ def main(argv: list[str] | None = None, client: Client | None = None) -> int:
     try:
         with store.open_archive(args.data_dir) as archive:
             state = archive.state
+            known_ids = live_ids | state.auctions.keys()
+            newest = max(known_ids)
+            recent_ids = range(max(1, newest - lifecycle.RECHECK_IDS + 1), newest)
             targets = [
                 auction_id
-                for auction_id in sorted(live_ids | state.auctions.keys())
+                for auction_id in sorted(known_ids.union(recent_ids))
                 if lifecycle.needs_fetch(state.auctions.get(auction_id), live=auction_id in live_ids)
             ][: args.max_details]
             log.info("fetching %d detail pages", len(targets))
@@ -81,7 +84,8 @@ def main(argv: list[str] | None = None, client: Client | None = None) -> int:
                 live = auction_id in live_ids
                 record = lifecycle.reconcile(auction_id, state.auctions.get(auction_id), observed, live=live, now=now)
                 if record is None:
-                    log.warning("auction %d: listed but HTTP 400, skipped", auction_id)
+                    if live:
+                        log.warning("auction %d: listed but HTTP 400, skipped", auction_id)
                     continue
                 state.auctions[auction_id] = record
                 if isinstance(observed, Detail):
