@@ -83,6 +83,33 @@ def test_unlisted_unrecorded_id_is_recorded_inside_the_recheck_window(
     ]
 
 
+@pytest.mark.parametrize(
+    ("status", "body", "exit_code"), [(500, "", 0), (200, "<html><body>maintenance</body></html>", 1)]
+)
+def test_unrecorded_id_fails_the_run_only_when_its_page_cannot_be_parsed(
+    tmp_path, caplog, fixture_text, status, body, exit_code
+):
+    routes = {
+        "page=0": (200, listing_html(range(338315, 338316), last_page=0)),
+        "338315": (200, fixture_text("auction_338315.html")),
+        "338314": (status, body),
+    }
+    assert main(["--data-dir", str(tmp_path)], client(routes)) == exit_code
+    assert list(store.load(tmp_path).auctions) == [338315]
+    assert "338314" in caplog.text
+
+
+@pytest.mark.parametrize("smoke_args", [["--max-pages", "1"], ["--max-details", "1"]])
+def test_smoke_runs_fetch_listed_auctions_only(tmp_path, fixture_text, smoke_args):
+    routes = {
+        "page=0": (200, listing_html(range(338315, 338316), last_page=0)),
+        "338314": (200, fixture_text("auction_338314.html")),
+        "338315": (200, fixture_text("auction_338315.html")),
+    }
+    assert main(["--data-dir", str(tmp_path), *smoke_args], client(routes)) == 0
+    assert list(store.load(tmp_path).auctions) == [338315]
+
+
 @pytest.mark.parametrize("extra_args", [[], ["--max-pages", "2"]])
 def test_short_middle_listing_page_aborts_before_touching_data(tmp_path, caplog, extra_args):
     routes = {

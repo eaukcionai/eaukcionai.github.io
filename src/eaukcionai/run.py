@@ -63,7 +63,8 @@ def main(argv: list[str] | None = None, client: Client | None = None) -> int:
             state = archive.state
             known_ids = live_ids | state.auctions.keys()
             newest = max(known_ids)
-            recent_ids = range(max(1, newest - lifecycle.RECHECK_IDS + 1), newest)
+            smoke_test = args.max_pages is not None or args.max_details is not None
+            recent_ids = () if smoke_test else range(max(1, newest - lifecycle.RECHECK_IDS + 1), newest)
             targets = [
                 auction_id
                 for auction_id in sorted(known_ids.union(recent_ids))
@@ -78,6 +79,10 @@ def main(argv: list[str] | None = None, client: Client | None = None) -> int:
                     body = client.get(auction_url(auction_id))
                     observed = body if isinstance(body, Missing) else parse_detail(body, auction_id)
                 except (FetchError, ParseError) as error:
+                    if isinstance(error, FetchError) and auction_id not in known_ids:
+                        # Most of these ids are not auctions, and the next run asks for them again.
+                        log.warning("%s", error)
+                        continue
                     failures += 1
                     log.error("%s", error)
                     continue

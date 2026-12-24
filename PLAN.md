@@ -56,7 +56,7 @@ A nightly archive of auctions from <https://www.eaukcionai.lt>, plus a friendlie
 | `registration_start`, `registration_end` | ISO or `null` (bailiff auctions have none) |
 | `starting_price_eur` | number |
 | `highest_bid_eur` | number or `null` |
-| `first_seen`, `last_seen` | UTC date: first and last time the auction appeared in the listing |
+| `first_seen`, `last_seen` | UTC date: first and last time the auction appeared in the listing. An auction found by its ID and never listed gets the date of its first fetch for both |
 | `last_fetched` | UTC timestamp |
 | `final_status_seen_at` | UTC timestamp when a final status was first recorded, or `null` |
 | `done` | bool. Set after the one extra fetch that follows the final status, or after the 30-day cap. |
@@ -85,7 +85,8 @@ On every write, both files are sorted by key and use stable key order, so git di
    - If the status is final and `final_status_seen_at` is `null`, set it.
    - If `final_status_seen_at` was already set **before this run**, this is the one extra fetch, so set `done = true`.
    - If more than 30 days have passed since `last_seen` and there is still no final status, set `done = true`.
-4. Write the files. Commit only if something changed (as `github-actions[bot]`), then trigger the Pages deploy.
+4. Fetch the detail page of every unrecorded ID among the newest 4,000. HTTP 400 records nothing. A page that can't be fetched is logged and tried again the next night, without failing the run.
+5. Write the files. Commit only if something changed (as `github-actions[bot]`), then trigger the Pages deploy.
 
 HTTP rules:
 - 1 request/s, using a `User-Agent` that names the repo URL.
@@ -120,7 +121,7 @@ src/eaukcionai/
   listing.py    # parse listing pages -> live ids (+ listing fields)
   detail.py     # parse detail page -> auction + items (selectolax)
   store.py      # load/upsert/sort/write JSONL
-  run.py        # nightly orchestration (steps 1–4)
+  run.py        # nightly orchestration (steps 1–5)
   build_site.py # JSONL -> SQLite
 tests/fixtures/ # saved HTML: bailiff auction, other auction with multiple items, finished auction, HTTP 400 response
 tests/
