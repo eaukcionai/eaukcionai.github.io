@@ -22,10 +22,10 @@
     <summary>Filtrai</summary>
     <div class="grid">
     <label>Turtas <select name="name"></select></label>
-    <label>Aukciono rūšis <select name="kind"></select></label>
-    <label>Turto potipis <select name="subtype"></select></label>
-    <label>Savivaldybė <select name="municipality"></select></label>
-    <label>Vietovė <select name="settlement"></select></label>
+    <div class="field" data-multi="kind" data-all="Visos"><span class="field-label">Aukciono rūšis</span></div>
+    <div class="field" data-multi="subtype" data-all="Visi"><span class="field-label">Turto potipis</span></div>
+    <div class="field" data-multi="municipality" data-all="Visos"><span class="field-label">Savivaldybė</span></div>
+    <div class="field" data-multi="settlement" data-all="Visos"><span class="field-label">Vietovė</span></div>
     <label>Paskirtis <select name="paskirtis"></select></label>
     <label>Būsena <select name="status"></select></label>
     <label>Pradinė kaina, Eur
@@ -38,10 +38,11 @@
     </div>
     </details>
   </form>
+  <div id="chips" class="chips" role="group" aria-label="Pasirinkti filtrai" hidden></div>
 
   <p class="summary">
     <span class="summary-main">
-      <span id="count" aria-live="polite">Kraunama…</span>
+      <span id="count" aria-live="polite" tabindex="-1">Kraunama…</span>
       <label class="page-size">Puslapyje
         <select id="page-size">
           <option>50</option>
@@ -67,8 +68,10 @@
 
 <script src="stats.js"></script>
 <script src="watch.js"></script>
+<script src="filters.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.14.2/sql-wasm.min.js" integrity="sha512-3rCfIirhW2xUpZCwDHnpKT5qyOvlt6hsu0Sq1IjP5hW9/k5YWnsLJ/7bF9KTmUgjDSQmvJw40mQDFbrxr647Ag==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="core.js"></script>
+<script src="filter-form.js"></script>
 <script src="list.js"></script>
 <script src="stats-view.js"></script>
 <script src="app.js"></script>

@@ -11,7 +11,7 @@ function itemCount(auctionId) {
 }
 
 function inWindow(obs, f) {
-  if (Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, defaults().end_from)) return true;
+  if (Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from)) return true;
   if (f.end_from && (!obs.endDay || obs.endDay < f.end_from)) return false;
   if (f.end_to && (!obs.endDay || obs.endDay > f.end_to)) return false;
   return true;
@@ -213,7 +213,8 @@ function renderStats(f) {
   const current = market.filter((obs) => inWindow(obs, f));
   const asOf = (query("SELECT max(last_fetched) AS t FROM auctions")[0].t || "").slice(0, 10);
   const summary = AuctionStats.summarize(current, asOf);
-  const showM2 = Boolean(f.subtype);
+  // A median over land and flats together means nothing, so Eur/m² needs exactly one subtype.
+  const showM2 = f.subtype?.length === 1;
   countEl.textContent = items(summary.items);
   const root = document.createElement("div");
   root.className = "stats";
@@ -276,7 +277,7 @@ function renderStats(f) {
   });
   root.append(section(
     "Pagal laiką",
-    "Pagal pabaigos datą, su tais pačiais filtrais. Eur/m² atsiranda pasirinkus potipį.",
+    "Pagal pabaigos datą, su tais pačiais filtrais. Eur/m² atsiranda pasirinkus vieną potipį.",
     choice([["day", "Diena"], ["week", "Savaitė"], ["month", "Mėnuo"]], grain, (next) => {
       grain = next;
       render();
@@ -304,7 +305,7 @@ function renderStats(f) {
   });
   root.append(section(
     "Pagal vietą",
-    "Įvykusių dalis ir pasiekta kaina yra iš visų laikų. Gyvi ir skelbiama kaina yra iš dabartinių filtrų. Pigiausios vietos viršuje, kai pasirinktas potipis.",
+    "Įvykusių dalis ir pasiekta kaina yra iš visų laikų. Gyvi ir skelbiama kaina yra iš dabartinių filtrų. Pigiausios vietos viršuje, kai pasirinktas vienas potipis.",
     choice([["municipality", "Savivaldybė"], ["settlement", "Vietovė"]], placeLevel, (next) => {
       placeLevel = next;
       render();

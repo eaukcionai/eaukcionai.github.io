@@ -1,26 +1,38 @@
 "use strict";
 
-function restoreFromHash() {
-  const params = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-  if (params.sort) {
-    const [key, dir] = params.sort.split(".");
-    if (COLUMNS.some((c) => c.key === key) && (dir === "asc" || dir === "desc")) sort = { key, dir };
-    delete params.sort;
+function rememberedParams() {
+  try {
+    return new URLSearchParams(localStorage.getItem(Filters.FILTERS_KEY) ?? "");
+  } catch {
+    return new URLSearchParams();
   }
-  const requestedPage = Number(params.page);
+}
+
+// The page always writes a sort, also when every filter is cleared.
+function holdsFilters(params) {
+  return params.has("sort") || Filters.filterEntries(Filters.parseFilters(params, DEFAULT_FILTERS.end_from)).length > 0;
+}
+
+function restoreState() {
+  const link = new URLSearchParams(location.hash.slice(1));
+  const requestedPage = Number(link.get("page"));
   if (Number.isInteger(requestedPage) && requestedPage >= 1) page = requestedPage;
-  delete params.page;
-  const requestedSize = Number(params.page_size);
+  if (link.get("view") === "stats") view = "stats";
+  if (["day", "week", "month"].includes(link.get("grain"))) grain = link.get("grain");
+  if (["municipality", "settlement"].includes(link.get("place"))) placeLevel = link.get("place");
+
+  const params = [link, rememberedParams()].find(holdsFilters);
+  if (!params) {
+    writeForm(DEFAULT_FILTERS);
+    return;
+  }
+  const [key, dir] = (params.get("sort") ?? "").split(".");
+  if (COLUMNS.some((c) => c.key === key) && (dir === "asc" || dir === "desc")) sort = { key, dir };
+  const requestedSize = Number(params.get("page_size"));
   if (PAGE_SIZES.includes(requestedSize)) pageSize = requestedSize;
-  delete params.page_size;
-  if (params.view === "stats") view = "stats";
-  delete params.view;
-  if (params.grain === "day" || params.grain === "week" || params.grain === "month") grain = params.grain;
-  delete params.grain;
-  if (params.place === "municipality" || params.place === "settlement") placeLevel = params.place;
-  delete params.place;
-  if (params.status) params.status = AuctionStats.filterGroup(params.status);
-  writeForm(Object.keys(params).length ? params : defaults());
+  const values = Filters.parseFilters(params, DEFAULT_FILTERS.end_from);
+  if (values.status) values.status = AuctionStats.filterGroup(values.status);
+  writeForm(values);
 }
 
 function loadWatch() {
@@ -116,7 +128,7 @@ async function main() {
     install(buffer);
     fillSelects();
     fillSortSelect();
-    restoreFromHash();
+    restoreState();
     showUpdated();
     render();
     if (scope === "recent") await loadFull(generation);
@@ -129,20 +141,18 @@ async function main() {
 let debounce;
 form.addEventListener("input", () => {
   clearTimeout(debounce);
-  debounce = setTimeout(() => { page = 1; if (db) render(); }, 150);
+  debounce = setTimeout(applyChange, 150);
 });
 pageSizeSelect.addEventListener("change", () => {
   pageSize = Number(pageSizeSelect.value);
-  page = 1;
-  if (db) render();
+  applyChange();
 });
 document.getElementById("reset").addEventListener("click", () => {
-  writeForm(defaults());
+  writeForm(DEFAULT_FILTERS);
   sort = { key: "end_date", dir: "desc" };
-  page = 1;
   grain = "week";
   placeLevel = "municipality";
-  render();
+  applyChange();
 });
 document.getElementById("view-list").addEventListener("click", () => {
   view = "list";

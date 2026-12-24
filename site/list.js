@@ -82,8 +82,7 @@ function renderHead() {
       sort = sort.key === column.key
         ? { key: column.key, dir: sort.dir === "asc" ? "desc" : "asc" }
         : { key: column.key, dir: formatOf(column).firstDir };
-      page = 1;
-      render();
+      applyChange();
     });
     th.append(button);
     tr.append(th);
@@ -101,8 +100,7 @@ function fillSortSelect() {
     event.stopPropagation();
     const [key, dir] = sortSelect.value.split(".");
     sort = { key, dir };
-    page = 1;
-    render();
+    applyChange();
   });
 }
 
@@ -161,14 +159,35 @@ function compareRows(a, b, column, dir) {
   return dir === "desc" ? -primary : primary;
 }
 
+function filterParams(f) {
+  const params = new URLSearchParams(Filters.dumpFilters(f, DEFAULT_FILTERS.end_from));
+  params.set("sort", `${sort.key}.${sort.dir}`);
+  if (pageSize !== DEFAULT_PAGE_SIZE) params.set("page_size", String(pageSize));
+  return params;
+}
+
 function writeHash(f) {
-  const hash = { ...f, sort: `${sort.key}.${sort.dir}` };
-  if (page > 1) hash.page = String(page);
-  if (pageSize !== DEFAULT_PAGE_SIZE) hash.page_size = String(pageSize);
-  if (view === "stats") hash.view = "stats";
-  if (grain !== "week") hash.grain = grain;
-  if (placeLevel !== "municipality") hash.place = placeLevel;
-  history.replaceState(null, "", `#${new URLSearchParams(hash)}`);
+  const hash = filterParams(f);
+  if (page > 1) hash.set("page", String(page));
+  if (view === "stats") hash.set("view", "stats");
+  if (grain !== "week") hash.set("grain", grain);
+  if (placeLevel !== "municipality") hash.set("place", placeLevel);
+  history.replaceState(null, "", `#${hash}`);
+}
+
+function remember() {
+  try {
+    localStorage.setItem(Filters.FILTERS_KEY, filterParams(readForm()).toString());
+  } catch {
+    // Private browsing or a full store. The page works, it only forgets.
+  }
+}
+
+function applyChange() {
+  page = 1;
+  if (!db) return;
+  render();
+  remember();
 }
 
 function render() {
@@ -183,6 +202,7 @@ function render() {
   }
   const f = readForm();
   writeHash(f);
+  renderChips(f);
   if (view === "stats" && scope === "recent") renderStatsWaiting();
   else if (view === "stats") renderStats(f);
   else renderList(f);
@@ -190,7 +210,7 @@ function render() {
 
 function listIsComplete(f) {
   if (scope === "full") return true;
-  if (Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, defaults().end_from)) return false;
+  if (Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from)) return false;
   return coveredFrom != null && Boolean(f.end_from) && f.end_from >= coveredFrom;
 }
 

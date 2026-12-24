@@ -1,9 +1,10 @@
 "use strict";
 const SQL_JS_DIR = "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.14.2/";
 const LIVE_STATUSES = new Set(AuctionStats.ACTIVE_STATUSES);
+// Read once. In a tab left open past midnight, the date in the form is still the default window.
+const DEFAULT_FILTERS = Filters.defaultFilters();
 const PAGE_SIZES = [50, 100, 200, 500];
 const DEFAULT_PAGE_SIZE = 100;
-const DEFAULT_WINDOW_DAYS = 90;
 
 const COLUMNS = [
   { key: "name", label: "Turtas", sql: "name" },
@@ -20,7 +21,7 @@ const COLUMNS = [
   { key: "first_seen", label: "Paskelbta", sql: "first_seen", format: "date" },
   { key: "end_date", label: "Pabaiga", sql: "end_date", format: "date" },
 ];
-const SELECTS = ["name", "kind", "subtype", "municipality", "settlement", "paskirtis", "status"];
+const SELECTS = ["name", "paskirtis", "status"];
 // One-off titles (a vehicle, a named debt) stay in the search box. "Butas Nr. 2" rolls up into Butas.
 const NAME_MIN_COUNT = 30;
 
@@ -60,26 +61,9 @@ const formatOf = (column) => FORMATS[column.format ?? "text"];
 for (const column of COLUMNS) {
   if (column.format && !FORMATS[column.format]) throw new Error(`unknown format ${column.format} on ${column.key}`);
 }
-const isoDate = (d) => d.toISOString().slice(0, 10);
 const ITEM_WORD = { one: "objektas", few: "objektai" };
 const plural = new Intl.PluralRules("lt");
 const items = (n) => `${n} ${ITEM_WORD[plural.select(n)] ?? "objektų"}`;
-
-function defaults() {
-  const from = new Date();
-  from.setDate(from.getDate() - DEFAULT_WINDOW_DAYS);
-  return { end_from: isoDate(from) };
-}
-
-function readForm() {
-  const values = Object.fromEntries(new FormData(form));
-  for (const k of Object.keys(values)) if (values[k] === "") delete values[k];
-  return values;
-}
-
-function writeForm(values) {
-  for (const el of form.elements) if (el.name) el.value = values[el.name] ?? "";
-}
 
 function query(sqlText, params = []) {
   const stmt = db.prepare(sqlText);
@@ -155,9 +139,13 @@ function buildWhere(f, { dates = true } = {}) {
       params.push(f[name]);
     }
   }
+  for (const name of Filters.MULTI_FILTERS) if (f[name]) {
+    where.push(`${name} IN (${f[name].map(() => "?").join(", ")})`);
+    params.push(...f[name]);
+  }
   if (f.price_min) { where.push("starting_price_eur >= ?"); params.push(Number(f.price_min)); }
   if (f.price_max) { where.push("starting_price_eur <= ?"); params.push(Number(f.price_max)); }
-  const skipDates = Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, defaults().end_from);
+  const skipDates = Watch.skipDefaultWindow(watchOnly, f.end_from, f.end_to, DEFAULT_FILTERS.end_from);
   if (dates && !skipDates && f.end_from) { where.push("end_date >= ?"); params.push(f.end_from); }
   if (dates && !skipDates && f.end_to) { where.push("end_date < ?"); params.push(`${f.end_to}T24`); }
   const watched = Watch.watchClause(watchOnly, marks);

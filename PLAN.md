@@ -101,7 +101,7 @@ Expected runtime is about 35 minutes. The job is stopped at 120, because a night
 
 - At deploy time a step builds `site/auctions.sqlite` from the JSONL files. The file is an artifact and is **not committed**.
   - Tables: `auctions`, `items`, a view `item_rows` joining the two. Search uses LIKE with a diacritic-folding function; at this size no index is needed.
-- `site/index.html` is a single static page with sql.js and a small table component, with no build framework. It loads the whole SQLite file, about 5 MB per year. If the file grows too big, switch to sql.js-httpvfs range requests.
+- `site/` is a static page with sql.js and a small table component, with no build framework. The scripts are plain files that `index.html` loads in order. It loads the whole SQLite file, about 5 MB per year. If the file grows too big, switch to sql.js-httpvfs range requests.
 - **Rows:** one row per item, with its auction's fields.
 - **Search:** full text over item name and address.
 - **Filters:**
@@ -111,6 +111,9 @@ Expected runtime is about 35 minutes. The job is stopped at 120, because a night
   - end-date range
 - **Columns:** sortable, with a link to the original page.
 - **Default filter:** live auctions plus those ended in the last 90 days.
+- **Several choices:** kind, subtype, municipality and settlement accept more than one value. The list shows how many items each value would give with the other filters on.
+- **Active filters** are listed above the results, each with a button that removes it.
+- **Remembered filters:** a change the visitor makes saves the filters, search text, sorting and page size in the browser (`localStorage`). The URL holds the same state. A link with filters wins over the saved ones and does not replace them until the visitor changes something. The default window is stored as `90d`, not as a date.
 
 ## Repo layout
 
@@ -125,7 +128,12 @@ src/eaukcionai/
   build_site.py # JSONL -> SQLite
 tests/fixtures/ # saved HTML: bailiff auction, other auction with multiple items, finished auction, HTTP 400 response
 tests/
-site/index.html
+site/index.html, style.css
+site/filters.js      # filter values: URL and localStorage format
+site/filter-form.js  # filter controls and the list of active filters
+site/core.js         # page state, SQL queries
+site/list.js, stats-view.js, stats.js, watch.js
+site/app.js          # start-up, loading, page events
 data/auctions.jsonl
 data/items.jsonl
 .github/workflows/nightly.yml
