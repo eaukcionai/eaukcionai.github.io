@@ -16,7 +16,9 @@ from datetime import datetime, timedelta
 from eaukcionai.model import Auction, AuctionFields, Detail, Missing, auction_url
 
 LIVE_STATUSES = frozenset({"Paskelbtas", "Paskelbtos", "Vykstančios", "Vykstantis"})
-KNOWN_FINAL_STATUSES = frozenset({"Įvykusios", "Įvykęs", "Neįvykusios", "Neįvykęs", "Atšauktos", "Baigtos"})
+KNOWN_FINAL_STATUSES = frozenset(
+    {"Įvykusios", "Įvykęs", "Neįvykusios", "Neįvykęs", "Atšauktos", "Atšauktas", "Baigtos", "Baigtas"}
+)
 GIVE_UP_AFTER = timedelta(days=30)
 # 2,000 covers the usual delay between creating an id and publishing it.
 # 4,000 also reaches 340275, the oldest auction missed since the backfill, until about 2027-01-01.

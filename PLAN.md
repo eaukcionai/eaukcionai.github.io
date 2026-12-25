@@ -35,8 +35,8 @@ A nightly archive of auctions from <https://www.eaukcionai.lt>, plus a friendlie
 - **Items:** an auction can have several items. Each item block starts at `Parduodamas turtas: <name>` and contains `Parduodama turto dalis:`, `Bendras turto plotas:`, `Parduodamo turto dalies plotas:`, `Turto potipis:`, `Unikalus Nr.:` (real estate only) and `Adresas:`.
 - **Listing card:** also shows the `Turtas:` list, one `<li>` per item with the address in `span.small`, plus the type label (e.g. `Antstolių varžytynės`).
 - **Status values seen:**
-  - Live: `Paskelbtas`, `Vykstančios`.
-  - Final: `Įvykusios`, `Įvykęs`, `Neįvykusios`, `Neįvykęs`, `Atšauktos`.
+  - Live: `Paskelbtas`, `Vykstančios`, `Vykstantis`.
+  - Final: `Įvykusios`, `Įvykęs`, `Neįvykusios`, `Neįvykęs`, `Atšauktos`, `Atšauktas`, `Baigtos`, `Baigtas`.
   - Treat anything outside the live set as final, and log statuses we haven't seen before.
 - **Number formats:** prices look like `54 670 Eur` (space as thousands separator, possibly a `,` decimal). Areas look like `524,67` followed by `kv. m`.
 

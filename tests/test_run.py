@@ -99,6 +99,17 @@ def test_unrecorded_id_fails_the_run_only_when_its_page_cannot_be_parsed(
     assert "338314" in caplog.text
 
 
+@pytest.mark.parametrize(("status", "warned"), [("Atšauktas", False), ("Baigtas", False), ("Sustabdytas", True)])
+def test_warns_only_about_a_status_the_archive_has_not_seen(tmp_path, caplog, fixture_text, status, warned):
+    routes = {
+        "page=0": (200, listing_html(range(338315, 338316), last_page=0)),
+        "338315": (200, fixture_text("auction_338315.html").replace("Vykstančios", status)),
+    }
+    assert main(["--data-dir", str(tmp_path)], client(routes)) == 0
+    assert store.load(tmp_path).auctions[338315].status == status
+    assert (f"unseen status '{status}'" in caplog.text) == warned
+
+
 @pytest.mark.parametrize("smoke_args", [["--max-pages", "1"], ["--max-details", "1"]])
 def test_smoke_runs_fetch_listed_auctions_only(tmp_path, fixture_text, smoke_args):
     routes = {
