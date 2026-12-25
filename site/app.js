@@ -22,15 +22,21 @@ function restoreState() {
   writeForm(values);
 }
 
-// A browser keeps marks and filters per address, so the page at the old address sends them along once.
+const IMPORTED_KEY = "eaukcionai.imported";
+
+// A browser keeps marks and filters per address, so the page at the old address sends them along on every visit.
+// They are taken once. Taken again, they would bring back a mark the visitor has since removed here.
 function importFromOldAddress() {
   const link = new URLSearchParams(location.hash.slice(1));
   const oldMarks = link.get("old_watch");
   const oldFilters = link.get("old_filters");
   if (oldMarks === null && oldFilters === null) return;
   try {
-    if (oldMarks) localStorage.setItem(Watch.WATCH_KEY, Watch.dumpMarks(Watch.mergeMarks(localStorage.getItem(Watch.WATCH_KEY), oldMarks)));
-    if (oldFilters && localStorage.getItem(Filters.FILTERS_KEY) === null) localStorage.setItem(Filters.FILTERS_KEY, oldFilters);
+    if (localStorage.getItem(IMPORTED_KEY) === null) {
+      if (oldMarks) localStorage.setItem(Watch.WATCH_KEY, Watch.dumpMarks(Watch.mergeMarks(localStorage.getItem(Watch.WATCH_KEY), oldMarks)));
+      if (oldFilters && localStorage.getItem(Filters.FILTERS_KEY) === null) localStorage.setItem(Filters.FILTERS_KEY, oldFilters);
+      localStorage.setItem(IMPORTED_KEY, "1");
+    }
   } catch (error) {
     console.warn("marks and filters not saved:", error);
   }

@@ -115,7 +115,7 @@ Expected runtime is about 35 minutes. The job is stopped at 120, because a night
 - **Several choices:** kind, subtype, municipality and settlement accept more than one value. The list shows how many items each value would give with the other filters on.
 - **Active filters** are listed above the results, each with a button that removes it.
 - **Remembered filters:** the browser (`localStorage`) keeps the last filters, search text, sorting and page size. The URL holds the same state, except that the default view has a bare address. A bare address opens the remembered filters. A link with filters or a sort wins over them, and replaces them only when the visitor changes a filter. The default window is stored as `90d`, not as a date.
-- **The old address** redirects here. A browser keeps marks and filters per address, so the old page sends them along once, in the hash. Marks are added to the ones already here, and filters are used only if none are saved here.
+- **The old address** redirects here. A browser keeps marks and filters per address, so the old page sends them along in the hash, and this page takes them once. Marks are added to the ones already here, and filters are used only if none are saved here.
 
 ## Predictions
 
