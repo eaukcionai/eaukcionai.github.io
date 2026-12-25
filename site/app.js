@@ -22,6 +22,24 @@ function restoreState() {
   writeForm(values);
 }
 
+// A browser keeps marks and filters per address, so the page at the old address sends them along once.
+function importFromOldAddress() {
+  const link = new URLSearchParams(location.hash.slice(1));
+  const oldMarks = link.get("old_watch");
+  const oldFilters = link.get("old_filters");
+  if (oldMarks === null && oldFilters === null) return;
+  try {
+    if (oldMarks) localStorage.setItem(Watch.WATCH_KEY, Watch.dumpMarks(Watch.mergeMarks(localStorage.getItem(Watch.WATCH_KEY), oldMarks)));
+    if (oldFilters && localStorage.getItem(Filters.FILTERS_KEY) === null) localStorage.setItem(Filters.FILTERS_KEY, oldFilters);
+  } catch (error) {
+    console.warn("marks and filters not saved:", error);
+  }
+  link.delete("old_watch");
+  link.delete("old_filters");
+  const rest = link.toString();
+  history.replaceState(null, "", rest ? `#${rest}` : location.pathname + location.search);
+}
+
 function loadWatch() {
   try {
     marks = Watch.parseMarks(localStorage.getItem(Watch.WATCH_KEY));
@@ -138,6 +156,7 @@ async function loadFull(generation) {
 
 async function main() {
   const generation = ++loadGeneration;
+  importFromOldAddress();
   loadWatch();
   try {
     sqlEngine = await initSqlJs({ locateFile: (file) => SQL_JS_DIR + file });

@@ -4,6 +4,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Watch = require("./watch.js");
 
+test("mergeMarks adds the old address's marks once and ignores a corrupt side", () => {
+  assert.deepEqual(Watch.mergeMarks("[[1,2],[3,4]]", "[[3,4],[5,6]]"), [[1, 2], [3, 4], [5, 6]]);
+  assert.deepEqual(Watch.mergeMarks(null, "[[5,6]]"), [[5, 6]]);
+  assert.deepEqual(Watch.mergeMarks("[[1,2]]", "{"), [[1, 2]]);
+});
+
 test("parseMarks drops junk and duplicate pairs and reads empty or corrupt values as no marks", () => {
   const stored = JSON.stringify([
     [1, 2],

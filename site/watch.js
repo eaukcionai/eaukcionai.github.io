@@ -39,6 +39,10 @@ function dumpMarks(marks) {
   return JSON.stringify(marks);
 }
 
+function mergeMarks(raw, addedRaw) {
+  return parseMarks([...parseMarks(raw), ...parseMarks(addedRaw)]);
+}
+
 function toggleMark(marks, auctionId, itemNo) {
   const next = [];
   let found = false;
@@ -76,6 +80,7 @@ const Watch = {
   WATCH_ONLY_KEY,
   parseMarks,
   dumpMarks,
+  mergeMarks,
   toggleMark,
   parseWatchOnly,
   skipDefaultWindow,

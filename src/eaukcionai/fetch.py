@@ -6,7 +6,7 @@ import httpx
 
 from eaukcionai.model import Missing
 
-USER_AGENT = "eaukcionai-archive (+https://github.com/grafke/eaukcionai-archive)"
+USER_AGENT = "eaukcionai-archive (+https://github.com/eaukcionai/eaukcionai.github.io)"
 
 
 class FetchError(RuntimeError):
